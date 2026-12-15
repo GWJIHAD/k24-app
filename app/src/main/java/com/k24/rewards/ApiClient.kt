@@ -22,7 +22,14 @@ data class UserInfo(
     val totalPaidTaka: Double,
     val deviceId: String,
     val holdUntil: String?,
-    val bannedUntil: String?
+    val bannedUntil: String?,
+    val earningBlocked: Boolean,
+    val earningBlockedMessage: String
+)
+
+data class IntegrityNonce(
+    val nonce: String,
+    val cloudProjectNumber: Long
 )
 
 data class SessionInfo(
@@ -73,11 +80,23 @@ object ApiClient {
 
     private val baseUrl: String = AppConfig.SERVER_BASE_URL.trimEnd('/')
 
+    suspend fun integrityNonce(idToken: String): IntegrityNonce = withContext(Dispatchers.IO) {
+        val json = request("POST", "/api/integrity/nonce", idToken, null, null, JSONObject(), null)
+        val nonce = json.str("nonce")
+        if (nonce.isBlank()) {
+            throw ApiException("BAD_RESPONSE", "সার্ভার থেকে ডিভাইস যাচাইয়ের তথ্য পাওয়া যায়নি।", 500)
+        }
+        val projectNumber = json.optLong("cloudProjectNumber", AppConfig.CLOUD_PROJECT_NUMBER)
+        IntegrityNonce(nonce, if (projectNumber > 0L) projectNumber else AppConfig.CLOUD_PROJECT_NUMBER)
+    }
+
     suspend fun bind(
         idToken: String,
         androidId: String,
         fingerprint: DeviceFingerprint,
-        cloneDetected: Boolean
+        cloneDetected: Boolean,
+        integrityToken: String?,
+        deviceRisk: DeviceRisk
     ): BindResult = withContext(Dispatchers.IO) {
         val body = JSONObject()
             .put("androidId", androidId)
@@ -90,6 +109,13 @@ object ApiClient {
                     .put("timezone", fingerprint.timezone)
                     .put("locale", fingerprint.locale)
             )
+            .put(
+                "deviceRisk",
+                JSONObject()
+                    .put("rooted", deviceRisk.rooted)
+                    .put("emulator", deviceRisk.emulator)
+            )
+        if (!integrityToken.isNullOrBlank()) body.put("integrityToken", integrityToken)
         val json = request("POST", "/api/device/bind", idToken, null, null, body, null)
         val user = parseUser(json.optJSONObject("user"))
         val session = parseSession(json.optJSONObject("session"))
@@ -132,9 +158,11 @@ object ApiClient {
         idToken: String,
         deviceId: String,
         fingerprintHash: String,
-        bkashNumber: String
+        bkashNumber: String,
+        integrityToken: String?
     ): CashoutResult = withContext(Dispatchers.IO) {
         val body = JSONObject().put("bkashNumber", bkashNumber)
+        if (!integrityToken.isNullOrBlank()) body.put("integrityToken", integrityToken)
         val json = request("POST", "/api/cashout", idToken, deviceId, fingerprintHash, body, null)
         val payout = json.optJSONObject("payout")
         CashoutResult(
@@ -209,7 +237,9 @@ object ApiClient {
     }
 
     private fun parseUser(json: JSONObject?): UserInfo {
-        if (json == null) return UserInfo("", "", 0L, 0.0, "", null, null)
+        if (json == null) {
+            return UserInfo("", "", 0L, 0.0, "", null, null, false, "")
+        }
         return UserInfo(
             uid = json.str("uid"),
             email = json.str("email"),
@@ -217,7 +247,9 @@ object ApiClient {
             totalPaidTaka = json.optDouble("totalPaidTaka", 0.0),
             deviceId = json.str("deviceId"),
             holdUntil = json.str("holdUntil").ifBlank { null },
-            bannedUntil = json.str("bannedUntil").ifBlank { null }
+            bannedUntil = json.str("bannedUntil").ifBlank { null },
+            earningBlocked = json.optBoolean("earningBlocked", false),
+            earningBlockedMessage = json.str("earningBlockedMessage")
         )
     }
 

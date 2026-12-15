@@ -16,3 +16,4 @@ dependencyResolutionManagement {
 
 rootProject.name = "k24-app"
 include(":app")
+include(":adminapp")

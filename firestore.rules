@@ -109,6 +109,11 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
+    // One-time Play Integrity nonces. Created and consumed by the server only.
+    match /integrity_nonces/{nonceHash} {
+      allow read, write: if false;
+    }
+
     match /{document=**} {
       allow read, write: if false;
     }

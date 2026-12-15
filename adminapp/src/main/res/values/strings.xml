@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">k24 Admin</string>
+    <string name="signature_blocked">This app was modified or signed with another key. For security it will not run. Install the real app from Google Play.</string>
+    <string name="signin_setup_missing">Firebase is not set up yet. Add adminapp/google-services.json (or fill AppConfig.kt). See README.md.</string>
+</resources>

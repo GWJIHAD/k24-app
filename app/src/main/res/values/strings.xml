@@ -8,7 +8,7 @@
     <string name="signin_subtitle">অফার দেখুন, পয়েন্ট জমান, bKash-এ টাকা নিন।</string>
     <string name="signin_google">Google দিয়ে সাইন ইন করুন</string>
     <string name="signin_note">একটি ফোনে সারাজীবন একটিই Google একাউন্ট চলবে। অন্য একাউন্ট দিয়ে ঢোকা যাবে না।</string>
-    <string name="signin_setup_missing">অ্যাপটি এখনো সেটআপ হয়নি। GitHub-এ AppConfig.kt ফাইলে Firebase-এর API key, App ID আর Web client ID বসান। বিস্তারিত README.md ফাইলে আছে।</string>
+    <string name="signin_setup_missing">অ্যাপটি এখনো সেটআপ হয়নি। Firebase থেকে google-services.json নামিয়ে app/google-services.json জায়গায় বসান (অথবা AppConfig.kt-এ মান দিন)। বিস্তারিত README.md ফাইলে আছে।</string>
     <string name="signin_firebase_failed">Firebase চালু করা যায়নি। AppConfig.kt-এর মান আবার দেখুন।</string>
     <string name="signin_signing_in">সাইন ইন হচ্ছে…</string>
     <string name="signin_locked">এই ফোনে অন্য একাউন্ট চলবে না</string>
@@ -38,6 +38,8 @@
     <string name="home_timer_placeholder">০০:০০:০০</string>
     <string name="home_timer_earning_note">একটানা ২ ঘণ্টা আয় করা যায়। এরপর ২ ঘণ্টা বিশ্রাম। সময় সার্ভারের ঘড়ি অনুযায়ী গণনা হয়।</string>
     <string name="home_timer_break_note">২ ঘণ্টা আয়ের সময় শেষ। বিশ্রামের কাউন্টডাউন শেষ হলে অফার আবার চালু হবে।</string>
+    <string name="home_timer_blocked">এই ডিভাইসে আয় বন্ধ আছে</string>
+    <string name="earn_blocked_generic">ডিভাইসের নিরাপত্তা যাচাই ব্যর্থ হওয়ায় এই ডিভাইসে আয় বন্ধ আছে।</string>
     <string name="home_timer_loading_note">সার্ভারের সাথে যুক্ত হওয়ার পর সময় দেখা যাবে।</string>
     <string name="home_earn_button">আয়ের অফার দেখুন</string>
     <string name="home_loading">আপনার ফোন যুক্ত করা হচ্ছে…</string>
@@ -112,4 +114,5 @@
     <string name="generic_error">কিছু একটা সমস্যা হয়েছে। আবার চেষ্টা করুন।</string>
     <string name="session_expired">সাইন-ইন মেয়াদ শেষ হয়েছে। আবার সাইন ইন করুন।</string>
     <string name="device_mismatch">এই ফোনে অন্য একাউন্ট চলবে না</string>
+    <string name="signature_blocked">অ্যাপটি পরিবর্তন বা নতুন করে সাইন করা হয়েছে। নিরাপত্তার জন্য অ্যাপটি চলবে না। Google Play থেকে আসল অ্যাপটি ইনস্টল করুন।</string>
 </resources>

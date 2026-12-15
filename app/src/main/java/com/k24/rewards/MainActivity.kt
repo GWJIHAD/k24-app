@@ -128,6 +128,11 @@ class MainActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // A re-signed / modified APK never reaches Firebase or any app screen.
+        if (!SignatureCheck.isAllowed(this)) {
+            showSignatureBlocked()
+            return
+        }
         setContentView(R.layout.activity_main)
         bindViews()
 
@@ -164,25 +169,50 @@ class MainActivity : AppCompatActivity() {
 
     /* --------------------------------- setup -------------------------------- */
 
+    private fun showSignatureBlocked() {
+        val view = TextView(this).apply {
+            setBackgroundColor(ContextCompat.getColor(this@MainActivity, R.color.bg))
+            setTextColor(ContextCompat.getColor(this@MainActivity, R.color.ink))
+            setPadding(dp(28), dp(80), dp(28), dp(28))
+            gravity = android.view.Gravity.CENTER_HORIZONTAL
+            textSize = 17f
+            text = getString(R.string.signature_blocked)
+        }
+        setContentView(view)
+    }
+
     private fun setupFirebase(): Boolean {
-        if (!AppConfig.isFirebaseConfigured) {
+        val hasServices = AppConfig.hasGoogleServices(this)
+        if (!hasServices && !AppConfig.isFirebaseConfigured) {
             firebaseSetupMessage = getString(R.string.signin_setup_missing)
             return false
         }
         return try {
             if (FirebaseApp.getApps(this).isEmpty()) {
-                val options = FirebaseOptions.Builder()
-                    .setApiKey(AppConfig.FIREBASE_API_KEY)
-                    .setApplicationId(AppConfig.FIREBASE_APP_ID)
-                    .setProjectId(AppConfig.FIREBASE_PROJECT_ID)
-                    .setStorageBucket(AppConfig.FIREBASE_STORAGE_BUCKET)
-                    .setGcmSenderId(AppConfig.FIREBASE_GCM_SENDER_ID)
-                    .build()
-                FirebaseApp.initializeApp(this, options)
+                if (hasServices) {
+                    // Values come from app/google-services.json via the Google Services plugin.
+                    FirebaseApp.initializeApp(this)
+                        ?: throw IllegalStateException("FirebaseApp.initializeApp returned null")
+                } else {
+                    val options = FirebaseOptions.Builder()
+                        .setApiKey(AppConfig.FIREBASE_API_KEY)
+                        .setApplicationId(AppConfig.FIREBASE_APP_ID)
+                        .setProjectId(AppConfig.FIREBASE_PROJECT_ID)
+                        .setStorageBucket(AppConfig.FIREBASE_STORAGE_BUCKET)
+                        .setGcmSenderId(AppConfig.FIREBASE_GCM_SENDER_ID)
+                        .build()
+                    FirebaseApp.initializeApp(this, options)
+                }
+            }
+            val webClientId = (if (hasServices) AppConfig.resourceString(this, "default_web_client_id") else "")
+                .ifBlank { AppConfig.GOOGLE_WEB_CLIENT_ID }
+            if (webClientId.isBlank() || webClientId.startsWith("PASTE_")) {
+                firebaseSetupMessage = getString(R.string.signin_setup_missing)
+                return false
             }
             auth = FirebaseAuth.getInstance()
             val options = GoogleSignInOptions.Builder(GoogleSignInOptions.DEFAULT_SIGN_IN)
-                .requestIdToken(AppConfig.GOOGLE_WEB_CLIENT_ID)
+                .requestIdToken(webClientId)
                 .requestEmail()
                 .build()
             googleClient = GoogleSignIn.getClient(this, options)
@@ -435,7 +465,16 @@ class MainActivity : AppCompatActivity() {
                     throw ApiException("BAD_DEVICE", getString(R.string.device_not_ready), 400)
                 }
                 val fingerprint = DeviceIdentity.fingerprint(activity)
-                val result = ApiClient.bind(token, androidId, fingerprint, DeviceIdentity.isCloneSpace())
+                val deviceRisk = DeviceRiskDetector.detect()
+                val integrityToken = IntegrityHelper.fetchToken(activity, token)
+                val result = ApiClient.bind(
+                    token,
+                    androidId,
+                    fingerprint,
+                    DeviceIdentity.isCloneSpace(),
+                    integrityToken,
+                    deviceRisk
+                )
                 if (!binding) return@launch
                 deviceId = result.user.deviceId
                 fingerprintHash = DeviceIdentity.fingerprintHash(fingerprint)
@@ -511,6 +550,11 @@ class MainActivity : AppCompatActivity() {
                 remainingSec = data.session.remainingSeconds
                 if (includePayouts) payouts = data.payouts
                 homeErrorCard.visibility = View.GONE
+                if (data.user.earningBlocked) {
+                    offers = emptyList()
+                    offersSignature = ""
+                    offersNotice = data.user.earningBlockedMessage.ifBlank { null }
+                }
                 if (oldState != null && oldState != data.session.state) {
                     if (data.session.state == "break") {
                         offers = emptyList()
@@ -630,12 +674,17 @@ class MainActivity : AppCompatActivity() {
         val points = userInfo?.points ?: 0L
         homePoints.text = bn(formatPoints(points))
         homeTaka.text = "≈ ৳ " + bn(String.format(Locale.US, "%.2f", points / 100.0))
-        when (session?.state) {
-            "earning" -> {
+        when {
+            userInfo?.earningBlocked == true -> {
+                homeTimerTitle.text = getString(R.string.home_timer_blocked)
+                homeTimerNote.text = userInfo?.earningBlockedMessage?.ifBlank { null }
+                    ?: getString(R.string.earn_blocked_generic)
+            }
+            session?.state == "earning" -> {
                 homeTimerTitle.text = getString(R.string.home_timer_earning)
                 homeTimerNote.text = getString(R.string.home_timer_earning_note)
             }
-            "break" -> {
+            session?.state == "break" -> {
                 homeTimerTitle.text = getString(R.string.home_timer_break)
                 homeTimerNote.text = getString(R.string.home_timer_break_note)
             }
@@ -905,7 +954,8 @@ class MainActivity : AppCompatActivity() {
             try {
                 val token = user.getIdToken(false).await().token
                     ?: throw ApiException("AUTH_INVALID", getString(R.string.session_expired), 401)
-                val result = ApiClient.cashout(token, did, fph, bkash)
+                val integrityToken = IntegrityHelper.fetchToken(this@MainActivity, token)
+                val result = ApiClient.cashout(token, did, fph, bkash, integrityToken)
                 if (bound && deviceId == did) {
                     success = true
                     newPoints = result.points

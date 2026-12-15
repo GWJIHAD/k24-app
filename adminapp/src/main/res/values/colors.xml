@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="navy">#14295C</color>
+    <color name="navy_dark">#0E1E45</color>
+    <color name="navy_muted">#A9B5CC</color>
+    <color name="navy_soft">#EAF0FB</color>
+    <color name="bg">#F6F8FC</color>
+    <color name="white">#FFFFFF</color>
+    <color name="ink">#16233F</color>
+    <color name="ink_2">#4B5A75</color>
+    <color name="ink_3">#8792A6</color>
+    <color name="line">#E6EBF3</color>
+    <color name="line_soft">#F0F3F9</color>
+    <color name="good">#1F6B52</color>
+    <color name="bad">#B3261E</color>
+    <color name="warn">#8A5A00</color>
+</resources>
