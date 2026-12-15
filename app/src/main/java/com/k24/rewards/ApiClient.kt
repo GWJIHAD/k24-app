@@ -1,0 +1,278 @@
+package com.k24.rewards
+
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+
+/** An error from the server, or a network error with httpStatus = 0. */
+class ApiException(
+    val code: String,
+    message: String,
+    val httpStatus: Int,
+    val retryAt: String? = null
+) : Exception(message)
+
+data class UserInfo(
+    val uid: String,
+    val email: String,
+    val points: Long,
+    val totalPaidTaka: Double,
+    val deviceId: String,
+    val holdUntil: String?,
+    val bannedUntil: String?
+)
+
+data class SessionInfo(
+    val state: String,
+    val remainingSeconds: Long,
+    val sessionStartAt: String?,
+    val breakUntil: String?,
+    val serverNowMs: Long
+)
+
+data class PayoutInfo(
+    val id: String,
+    val taka: Long,
+    val status: String,
+    val requestedAt: String?
+)
+
+data class Offer(
+    val id: String,
+    val title: String,
+    val description: String,
+    val network: String,
+    val url: String,
+    val estPoints: Long
+)
+
+data class BindResult(val user: UserInfo, val session: SessionInfo)
+
+data class HeartbeatResult(
+    val user: UserInfo,
+    val session: SessionInfo,
+    val payouts: List<PayoutInfo>
+)
+
+data class OffersResult(
+    val offers: List<Offer>,
+    val session: SessionInfo,
+    val notice: String
+)
+
+data class CashoutResult(
+    val taka: Long,
+    val points: Long,
+    val message: String
+)
+
+object ApiClient {
+
+    private val baseUrl: String = AppConfig.SERVER_BASE_URL.trimEnd('/')
+
+    suspend fun bind(
+        idToken: String,
+        androidId: String,
+        fingerprint: DeviceFingerprint,
+        cloneDetected: Boolean
+    ): BindResult = withContext(Dispatchers.IO) {
+        val body = JSONObject()
+            .put("androidId", androidId)
+            .put("clone", cloneDetected)
+            .put(
+                "fingerprint",
+                JSONObject()
+                    .put("model", fingerprint.model)
+                    .put("screen", fingerprint.screen)
+                    .put("timezone", fingerprint.timezone)
+                    .put("locale", fingerprint.locale)
+            )
+        val json = request("POST", "/api/device/bind", idToken, null, null, body, null)
+        val user = parseUser(json.optJSONObject("user"))
+        val session = parseSession(json.optJSONObject("session"))
+        if (user.deviceId.isBlank()) {
+            throw ApiException("BAD_RESPONSE", "সার্ভার থেকে সঠিক উত্তর পাওয়া যায়নি।", 500)
+        }
+        BindResult(user, session)
+    }
+
+    suspend fun heartbeat(
+        idToken: String,
+        deviceId: String,
+        fingerprintHash: String,
+        includePayouts: Boolean
+    ): HeartbeatResult = withContext(Dispatchers.IO) {
+        val path = if (includePayouts) "/api/session/heartbeat?payouts=1" else "/api/session/heartbeat"
+        val json = request("POST", path, idToken, deviceId, fingerprintHash, JSONObject(), null)
+        HeartbeatResult(
+            user = parseUser(json.optJSONObject("user")),
+            session = parseSession(json.optJSONObject("session")),
+            payouts = parsePayouts(json.optJSONArray("payouts"))
+        )
+    }
+
+    suspend fun offers(
+        idToken: String,
+        deviceId: String,
+        fingerprintHash: String,
+        userAgent: String
+    ): OffersResult = withContext(Dispatchers.IO) {
+        val json = request("GET", "/api/offers", idToken, deviceId, fingerprintHash, null, userAgent)
+        OffersResult(
+            offers = parseOffers(json.optJSONArray("offers")),
+            session = parseSession(json.optJSONObject("session")),
+            notice = json.str("notice")
+        )
+    }
+
+    suspend fun cashout(
+        idToken: String,
+        deviceId: String,
+        fingerprintHash: String,
+        bkashNumber: String
+    ): CashoutResult = withContext(Dispatchers.IO) {
+        val body = JSONObject().put("bkashNumber", bkashNumber)
+        val json = request("POST", "/api/cashout", idToken, deviceId, fingerprintHash, body, null)
+        val payout = json.optJSONObject("payout")
+        CashoutResult(
+            taka = payout?.optLong("taka", 0L) ?: 0L,
+            points = json.optLong("points", 0L),
+            message = json.str("message")
+        )
+    }
+
+    /* ------------------------------ HTTP and JSON ----------------------------- */
+
+    private fun request(
+        method: String,
+        path: String,
+        idToken: String,
+        deviceId: String?,
+        fingerprintHash: String?,
+        body: JSONObject?,
+        userAgent: String?
+    ): JSONObject {
+        val connection = try {
+            URL(baseUrl + path).openConnection() as HttpURLConnection
+        } catch (t: Throwable) {
+            throw ApiException("NETWORK", "সার্ভারের ঠিকানা সঠিক নয়।", 0)
+        }
+        try {
+            connection.requestMethod = method
+            connection.connectTimeout = 15000
+            connection.readTimeout = 25000
+            connection.useCaches = false
+            connection.setRequestProperty("Accept", "application/json")
+            connection.setRequestProperty("Authorization", "Bearer $idToken")
+            if (!deviceId.isNullOrBlank()) connection.setRequestProperty("X-Device-Id", deviceId)
+            if (!fingerprintHash.isNullOrBlank()) {
+                connection.setRequestProperty("X-Device-Fingerprint", fingerprintHash)
+            }
+            if (!userAgent.isNullOrBlank()) connection.setRequestProperty("User-Agent", userAgent)
+            if (body != null) {
+                connection.doOutput = true
+                connection.setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                connection.outputStream.use { output ->
+                    output.write(body.toString().toByteArray(Charsets.UTF_8))
+                }
+            }
+
+            val status = connection.responseCode
+            val stream = if (status in 200..299) connection.inputStream else connection.errorStream
+            val text = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+            val json = try {
+                if (text.isBlank()) JSONObject() else JSONObject(text)
+            } catch (t: Throwable) {
+                JSONObject()
+            }
+
+            if (status !in 200..299) {
+                val code = json.str("code").ifBlank { "HTTP_$status" }
+                val message = json.str("error").ifBlank { json.str("message") }
+                    .ifBlank { "সার্ভারে সমস্যা হয়েছে (HTTP $status)।" }
+                throw ApiException(code, message, status, json.str("retryAt").ifBlank { null })
+            }
+            if (text.isBlank()) {
+                throw ApiException("BAD_RESPONSE", "সার্ভার থেকে সঠিক উত্তর পাওয়া যায়নি।", status)
+            }
+            return json
+        } catch (e: ApiException) {
+            throw e
+        } catch (t: Throwable) {
+            throw ApiException("NETWORK", "ইন্টারনেট বা সার্ভারের সাথে যোগাযোগ করা যাচ্ছে না।", 0)
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    private fun parseUser(json: JSONObject?): UserInfo {
+        if (json == null) return UserInfo("", "", 0L, 0.0, "", null, null)
+        return UserInfo(
+            uid = json.str("uid"),
+            email = json.str("email"),
+            points = json.optLong("points", 0L),
+            totalPaidTaka = json.optDouble("totalPaidTaka", 0.0),
+            deviceId = json.str("deviceId"),
+            holdUntil = json.str("holdUntil").ifBlank { null },
+            bannedUntil = json.str("bannedUntil").ifBlank { null }
+        )
+    }
+
+    private fun parseSession(json: JSONObject?): SessionInfo {
+        if (json == null) return SessionInfo("", 0L, null, null, 0L)
+        return SessionInfo(
+            state = json.str("state"),
+            remainingSeconds = json.optLong("remainingSeconds", 0L),
+            sessionStartAt = json.str("sessionStartAt").ifBlank { null },
+            breakUntil = json.str("breakUntil").ifBlank { null },
+            serverNowMs = json.optLong("serverNowMs", 0L)
+        )
+    }
+
+    private fun parsePayouts(array: JSONArray?): List<PayoutInfo> {
+        if (array == null) return emptyList()
+        val list = ArrayList<PayoutInfo>()
+        for (i in 0 until array.length()) {
+            val item = array.optJSONObject(i) ?: continue
+            list.add(
+                PayoutInfo(
+                    id = item.str("id"),
+                    taka = item.optLong("taka", 0L),
+                    status = item.str("status"),
+                    requestedAt = item.str("requestedAt").ifBlank { null }
+                )
+            )
+        }
+        return list
+    }
+
+    private fun parseOffers(array: JSONArray?): List<Offer> {
+        if (array == null) return emptyList()
+        val list = ArrayList<Offer>()
+        for (i in 0 until array.length()) {
+            val item = array.optJSONObject(i) ?: continue
+            val url = item.str("url")
+            // The app only opens https links in the system browser. Never a WebView.
+            if (!url.startsWith("https://", ignoreCase = true)) continue
+            list.add(
+                Offer(
+                    id = item.str("id"),
+                    title = item.str("title").ifBlank { "অফার" },
+                    description = item.str("description"),
+                    network = item.str("network"),
+                    url = url,
+                    estPoints = item.optLong("estPoints", 0L)
+                )
+            )
+        }
+        return list
+    }
+
+    private fun JSONObject.str(key: String): String {
+        val value = opt(key)
+        return if (value == null || value === JSONObject.NULL) "" else value.toString()
+    }
+}

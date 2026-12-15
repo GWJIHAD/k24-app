@@ -1,0 +1,12 @@
+.gradle/
+build/
+**/build/
+local.properties
+.idea/
+*.iml
+.DS_Store
+# Never commit a real Firebase config, keystore or signing password.
+app/google-services.json
+*.jks
+*.keystore
+keystore.properties

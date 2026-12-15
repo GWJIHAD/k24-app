@@ -1,0 +1,115 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">k24</string>
+    <string name="brand_tagline">কমাও, ক্যাশ আউট করো</string>
+
+    <!-- Sign in -->
+    <string name="signin_welcome">স্বাগতম!</string>
+    <string name="signin_subtitle">অফার দেখুন, পয়েন্ট জমান, bKash-এ টাকা নিন।</string>
+    <string name="signin_google">Google দিয়ে সাইন ইন করুন</string>
+    <string name="signin_note">একটি ফোনে সারাজীবন একটিই Google একাউন্ট চলবে। অন্য একাউন্ট দিয়ে ঢোকা যাবে না।</string>
+    <string name="signin_setup_missing">অ্যাপটি এখনো সেটআপ হয়নি। GitHub-এ AppConfig.kt ফাইলে Firebase-এর API key, App ID আর Web client ID বসান। বিস্তারিত README.md ফাইলে আছে।</string>
+    <string name="signin_firebase_failed">Firebase চালু করা যায়নি। AppConfig.kt-এর মান আবার দেখুন।</string>
+    <string name="signin_signing_in">সাইন ইন হচ্ছে…</string>
+    <string name="signin_locked">এই ফোনে অন্য একাউন্ট চলবে না</string>
+    <string name="signin_cancelled">সাইন-ইন বাতিল হয়েছে।</string>
+    <string name="signin_no_token">Google থেকে সাইন-ইন টোকেন পাওয়া যায়নি। আবার চেষ্টা করুন।</string>
+    <string name="signin_missing_play">Google Play Services পাওয়া যায়নি বা ঠিক নেই।</string>
+    <string name="signin_config_error">Google সাইন-ইন সেটআপে সমস্যা আছে। Firebase-এ SHA-1 আর Web client ID দেখুন।</string>
+    <string name="signin_network">নেটওয়ার্ক সমস্যা। ইন্টারনেট দেখে আবার চেষ্টা করুন।</string>
+    <string name="signin_failed">সাইন ইন করা যায়নি। আবার চেষ্টা করুন।</string>
+    <string name="signin_not_configured">সাইন-ইন বন্ধ আছে: অ্যাপের Firebase সেটআপ বাকি।</string>
+
+    <!-- Navigation -->
+    <string name="nav_home">হোম</string>
+    <string name="nav_earn">আয় করুন</string>
+    <string name="nav_cashout">ক্যাশ আউট</string>
+    <string name="nav_help">সাহায্য</string>
+    <string name="header_signout">সাইন আউট</string>
+
+    <!-- Home -->
+    <string name="home_points_label">আপনার পয়েন্ট</string>
+    <string name="home_points_zero">০</string>
+    <string name="home_taka_zero">≈ ৳ ০.০০</string>
+    <string name="home_rate">১০০ পয়েন্ট = ১ টাকা</string>
+    <string name="home_timer_earning">আয়ের সময় চলছে</string>
+    <string name="home_timer_break">বিশ্রামের সময় চলছে</string>
+    <string name="home_timer_loading">সময় লোড হচ্ছে…</string>
+    <string name="home_timer_placeholder">০০:০০:০০</string>
+    <string name="home_timer_earning_note">একটানা ২ ঘণ্টা আয় করা যায়। এরপর ২ ঘণ্টা বিশ্রাম। সময় সার্ভারের ঘড়ি অনুযায়ী গণনা হয়।</string>
+    <string name="home_timer_break_note">২ ঘণ্টা আয়ের সময় শেষ। বিশ্রামের কাউন্টডাউন শেষ হলে অফার আবার চালু হবে।</string>
+    <string name="home_timer_loading_note">সার্ভারের সাথে যুক্ত হওয়ার পর সময় দেখা যাবে।</string>
+    <string name="home_earn_button">আয়ের অফার দেখুন</string>
+    <string name="home_loading">আপনার ফোন যুক্ত করা হচ্ছে…</string>
+    <string name="home_retry">আবার চেষ্টা করুন</string>
+    <string name="home_footer">পয়েন্ট শুধু অফার সম্পন্ন হওয়ার পর নেটওয়ার্কের সার্ভার থেকে যোগ হয়। ফোন থেকে পয়েন্ট যোগ করা যায় না।</string>
+
+    <!-- Earn -->
+    <string name="earn_title">আয়ের অফার</string>
+    <string name="earn_subtitle">অফার শেষ করলে নেটওয়ার্ক যাচাই করার পর পয়েন্ট যোগ হবে। অফার Chrome-এ খোলে।</string>
+    <string name="earn_state_loading">সময় লোড হচ্ছে…</string>
+    <string name="earn_state_earning">এখন আয় করা যাবে</string>
+    <string name="earn_state_break">বিশ্রাম চলছে</string>
+    <string name="earn_state_offline">সার্ভারের সাথে যোগাযোগ হচ্ছে না</string>
+    <string name="earn_state_loading_note">একটু অপেক্ষা করুন।</string>
+    <string name="earn_state_earning_note">নিচের যেকোনো অফার বেছে নিন। সময় শেষ হলে ২ ঘণ্টা বিশ্রাম নিতে হবে।</string>
+    <string name="earn_state_break_note">কাউন্টডাউন শেষ হলে অফার আবার আসবে। এই সময় অফার দেখানো হয় না।</string>
+    <string name="earn_list_title">আপনার জন্য অফার</string>
+    <string name="earn_refresh">নতুন অফার</string>
+    <string name="earn_loading">অফার লোড হচ্ছে…</string>
+    <string name="earn_empty">এখন কোনো অফার নেই। একটু পরে আবার দেখুন।</string>
+    <string name="earn_need_bind">আগে সাইন ইন করুন।</string>
+    <string name="earn_open">দেখুন</string>
+    <string name="earn_est_points">+%1$s পয়েন্ট</string>
+    <string name="earn_points_label">পয়েন্ট</string>
+    <string name="earn_link_unsafe">শুধু নিরাপদ https লিংক খোলা যাবে।</string>
+    <string name="earn_no_browser">ফোনে কোনো ব্রাউজার পাওয়া যায়নি। Chrome ইনস্টল করুন।</string>
+    <string name="earn_offers_error">অফার আনতে সমস্যা হয়েছে। আবার চেষ্টা করুন।</string>
+
+    <!-- Cash out -->
+    <string name="cash_title">ক্যাশ আউট</string>
+    <string name="cash_balance_label">আপনার ব্যালেন্স</string>
+    <string name="cash_taka_zero">৳ ০.০০</string>
+    <string name="cash_points_zero">০ পয়েন্ট</string>
+    <string name="cash_points_format">%1$s পয়েন্ট</string>
+    <string name="cash_min_note">সর্বনিম্ন ক্যাশ আউট ৫০ টাকা (৫০০০ পয়েন্ট)। ১০০ পয়েন্ট = ১ টাকা।</string>
+    <string name="cash_bkash_label">bKash নম্বর</string>
+    <string name="cash_bkash_hint">01XXXXXXXXX</string>
+    <string name="cash_button">ক্যাশ আউটের অনুরোধ করুন</string>
+    <string name="cash_processing">অনুরোধ পাঠানো হচ্ছে…</string>
+    <string name="cash_note">টাকা প্রতি মাসে একবার ম্যানুয়ালি bKash-এ পাঠানো হয়। অনুরোধ করার সময় আপনার ব্যালেন্স থেকে টাকা কেটে নেওয়া হয়। বাতিল হলে অ্যাডমিন ফেরত দেবেন।</string>
+    <string name="cash_success">অনুরোধ জমা হয়েছে: ৳ %1$s। টাকা মাসে একবার bKash-এ পাঠানো হবে।</string>
+    <string name="cash_bad_number">সঠিক bKash নম্বর দিন (যেমন 01XXXXXXXXX)।</string>
+    <string name="cash_below_min">সর্বনিম্ন ৫০ টাকা (৫০০০ পয়েন্ট) হলে ক্যাশ আউট করা যাবে।</string>
+    <string name="cash_history_title">আপনার অনুরোধ</string>
+    <string name="cash_history_empty">এখনো কোনো ক্যাশ আউটের অনুরোধ নেই।</string>
+    <string name="cash_payout_row">৳ %1$s · %2$s · %3$s</string>
+    <string name="payout_requested">অপেক্ষমাণ</string>
+    <string name="payout_paid">পরিশোধিত</string>
+    <string name="payout_rejected">বাতিল</string>
+    <string name="cash_need_signin">আগে সাইন ইন করুন।</string>
+
+    <!-- Help -->
+    <string name="help_title">সাহায্য</string>
+    <string name="help_subtitle">প্রশ্ন থাকলে নিচের উত্তরগুলো দেখুন।</string>
+    <string name="help_q1">পয়েন্ট কীভাবে পাব?</string>
+    <string name="help_a1">আয় করুন ট্যাব থেকে একটি অফার বেছে নিন। অফারটি Chrome-এ খুলবে। অফার সম্পন্ন করলে নেটওয়ার্কের সার্ভার থেকে নিশ্চিত হওয়ার পর পয়েন্ট যোগ হয়। ফোন থেকে পয়েন্ট যোগ করা যায় না।</string>
+    <string name="help_q2">পয়েন্টের মূল্য কত?</string>
+    <string name="help_a2">১০০ পয়েন্ট = ১ টাকা। ৫০০০ পয়েন্ট হলে ৫০ টাকা ক্যাশ আউট করা যায়।</string>
+    <string name="help_q3">টাকা কীভাবে পাব?</string>
+    <string name="help_a3">ক্যাশ আউট ট্যাবে আপনার bKash নম্বর দিয়ে অনুরোধ করুন। অনুমোদনের পর প্রতি মাসে একবার ম্যানুয়ালি bKash-এ টাকা পাঠানো হয়।</string>
+    <string name="help_q4">২ ঘণ্টা নিয়ম কী?</string>
+    <string name="help_a4">একটানা ২ ঘণ্টা আয় করা যায়। এরপর ২ ঘণ্টা বিশ্রাম। কাউন্টডাউন সার্ভারের ঘড়ি অনুযায়ী চলে, তাই ফোনের সময় বদলালেও কিছু হয় না।</string>
+    <string name="help_q5">একাধিক একাউন্ট খোলা যাবে?</string>
+    <string name="help_a5">না। একটি ফোনে সারাজীবন একটিই Google একাউন্ট চলবে। একটি ইন্টারনেট সংযোগে সর্বোচ্চ ২টি একাউন্ট। VPN, ডাটা সেন্টার বা ক্লোন অ্যাপ ব্যবহার করলে অ্যাকাউন্ট সাময়িকভাবে বন্ধ হতে পারে।</string>
+    <string name="help_q6">অফার খুলছে না?</string>
+    <string name="help_a6">অফার Chrome ব্রাউজারে খোলে। Chrome না থাকলে ফোনের অন্য ব্রাউজারে খুলবে। অ্যাপের ভিতরে কোনো WebView নেই। ইন্টারনেট ঠিক আছে কিনা দেখুন।</string>
+    <string name="help_footer">সাহায্য দরকার হলে অ্যাপের অ্যাডমিনের সাথে যোগাযোগ করুন।</string>
+
+    <!-- Device and errors -->
+    <string name="device_not_ready">ডিভাইসের আইডি পাওয়া যায়নি। আবার চেষ্টা করুন।</string>
+    <string name="network_error">ইন্টারনেট বা সার্ভারের সাথে যোগাযোগ করা যাচ্ছে না।</string>
+    <string name="generic_error">কিছু একটা সমস্যা হয়েছে। আবার চেষ্টা করুন।</string>
+    <string name="session_expired">সাইন-ইন মেয়াদ শেষ হয়েছে। আবার সাইন ইন করুন।</string>
+    <string name="device_mismatch">এই ফোনে অন্য একাউন্ট চলবে না</string>
+</resources>

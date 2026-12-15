@@ -1,0 +1,1011 @@
+package com.k24.rewards
+
+import android.content.Intent
+import android.net.Uri
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
+import android.util.TypedValue
+import android.view.View
+import android.widget.EditText
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.ProgressBar
+import android.widget.TextView
+import android.widget.Toast
+import androidx.activity.result.ActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
+import com.google.android.gms.auth.api.signin.GoogleSignIn
+import com.google.android.gms.auth.api.signin.GoogleSignInClient
+import com.google.android.gms.auth.api.signin.GoogleSignInOptions
+import com.google.android.gms.common.api.ApiException as GoogleApiException
+import com.google.firebase.FirebaseApp
+import com.google.firebase.FirebaseOptions
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.FirebaseAuthException
+import com.google.firebase.auth.FirebaseUser
+import com.google.firebase.auth.GoogleAuthProvider
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.tasks.await
+import java.util.Locale
+
+class MainActivity : AppCompatActivity() {
+
+    /* --------------------------------- views -------------------------------- */
+
+    private lateinit var signinScreen: View
+    private lateinit var signinMessage: TextView
+    private lateinit var btnGoogleSignIn: View
+    private lateinit var signinProgress: View
+    private lateinit var mainShell: View
+    private lateinit var btnSignOut: View
+    private lateinit var screens: List<View>
+    private lateinit var navItems: List<LinearLayout>
+    private lateinit var navIcons: List<ImageView>
+
+    private lateinit var homePoints: TextView
+    private lateinit var homeTaka: TextView
+    private lateinit var homeTimerTitle: TextView
+    private lateinit var homeTimer: TextView
+    private lateinit var homeProgress: ProgressBar
+    private lateinit var homeTimerNote: TextView
+    private lateinit var homeErrorCard: View
+    private lateinit var homeErrorText: TextView
+    private lateinit var btnHomeRetry: View
+    private lateinit var btnHomeEarn: View
+
+    private lateinit var earnStateTitle: TextView
+    private lateinit var earnCountdown: TextView
+    private lateinit var earnStateNote: TextView
+    private lateinit var btnEarnRefresh: View
+    private lateinit var earnProgress: View
+    private lateinit var earnStatus: TextView
+    private lateinit var offersContainer: LinearLayout
+    private lateinit var earnEmpty: TextView
+
+    private lateinit var cashTaka: TextView
+    private lateinit var cashPoints: TextView
+    private lateinit var cashBkash: EditText
+    private lateinit var cashMsg: TextView
+    private lateinit var btnCashout: View
+    private lateinit var cashProgress: View
+    private lateinit var cashPayoutsContainer: LinearLayout
+    private lateinit var cashPayoutsEmpty: TextView
+
+    /* --------------------------------- state -------------------------------- */
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val handler = Handler(Looper.getMainLooper())
+
+    private var firebaseReady = false
+    private var firebaseSetupMessage: String? = null
+    private var googleClient: GoogleSignInClient? = null
+    private var auth: FirebaseAuth? = null
+
+    private var signingIn = false
+    private var binding = false
+    private var bound = false
+    private var heartbeatInFlight = false
+    private var offersLoading = false
+    private var cashBusy = false
+    private var offersLoaded = false
+
+    private var currentTab = TAB_HOME
+    private var currentUser: FirebaseUser? = null
+    private var deviceId = ""
+    private var fingerprintHash = ""
+    private var userInfo: UserInfo? = null
+    private var session: SessionInfo? = null
+    private var offers: List<Offer> = emptyList()
+    private var payouts: List<PayoutInfo> = emptyList()
+    private var offersNotice: String? = null
+    private var offersSignature = ""
+    private var remainingSec = 0L
+    private var lastHeartbeatAt = 0L
+    private var signOutMessage: String? = null
+
+    private val ticker = object : Runnable {
+        override fun run() {
+            onTick()
+            handler.postDelayed(this, 1000L)
+        }
+    }
+
+    private val authStateListener = FirebaseAuth.AuthStateListener { fa -> onAuthState(fa) }
+
+    private val googleLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        handleGoogleResult(result)
+    }
+
+    /* -------------------------------- lifecycle ------------------------------ */
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContentView(R.layout.activity_main)
+        bindViews()
+
+        firebaseReady = setupFirebase()
+        if (firebaseReady) {
+            auth?.addAuthStateListener(authStateListener)
+        } else {
+            showSignInScreen(firebaseSetupMessage ?: getString(R.string.signin_setup_missing))
+        }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        handler.removeCallbacks(ticker)
+        handler.post(ticker)
+    }
+
+    override fun onStop() {
+        super.onStop()
+        handler.removeCallbacks(ticker)
+    }
+
+    override fun onDestroy() {
+        handler.removeCallbacks(ticker)
+        if (firebaseReady) {
+            try {
+                auth?.removeAuthStateListener(authStateListener)
+            } catch (_: Throwable) {
+            }
+        }
+        scope.cancel()
+        super.onDestroy()
+    }
+
+    /* --------------------------------- setup -------------------------------- */
+
+    private fun setupFirebase(): Boolean {
+        if (!AppConfig.isFirebaseConfigured) {
+            firebaseSetupMessage = getString(R.string.signin_setup_missing)
+            return false
+        }
+        return try {
+            if (FirebaseApp.getApps(this).isEmpty()) {
+                val options = FirebaseOptions.Builder()
+                    .setApiKey(AppConfig.FIREBASE_API_KEY)
+                    .setApplicationId(AppConfig.FIREBASE_APP_ID)
+                    .setProjectId(AppConfig.FIREBASE_PROJECT_ID)
+                    .setStorageBucket(AppConfig.FIREBASE_STORAGE_BUCKET)
+                    .setGcmSenderId(AppConfig.FIREBASE_GCM_SENDER_ID)
+                    .build()
+                FirebaseApp.initializeApp(this, options)
+            }
+            auth = FirebaseAuth.getInstance()
+            val options = GoogleSignInOptions.Builder(GoogleSignInOptions.DEFAULT_SIGN_IN)
+                .requestIdToken(AppConfig.GOOGLE_WEB_CLIENT_ID)
+                .requestEmail()
+                .build()
+            googleClient = GoogleSignIn.getClient(this, options)
+            true
+        } catch (t: Throwable) {
+            firebaseSetupMessage = getString(R.string.signin_firebase_failed) + " (" + (t.localizedMessage ?: "error") + ")"
+            false
+        }
+    }
+
+    private fun bindViews() {
+        signinScreen = findViewById(R.id.signin_screen)
+        signinMessage = findViewById(R.id.signin_message)
+        btnGoogleSignIn = findViewById(R.id.btn_google_signin)
+        signinProgress = findViewById(R.id.signin_progress)
+        mainShell = findViewById(R.id.main_shell)
+        btnSignOut = findViewById(R.id.btn_signout)
+
+        screens = listOf(
+            findViewById(R.id.screen_home),
+            findViewById(R.id.screen_earn),
+            findViewById(R.id.screen_cashout),
+            findViewById(R.id.screen_help)
+        )
+        navItems = listOf(
+            findViewById(R.id.nav_home),
+            findViewById(R.id.nav_earn),
+            findViewById(R.id.nav_cashout),
+            findViewById(R.id.nav_help)
+        )
+        navIcons = listOf(
+            findViewById(R.id.nav_icon_home),
+            findViewById(R.id.nav_icon_earn),
+            findViewById(R.id.nav_icon_cashout),
+            findViewById(R.id.nav_icon_help)
+        )
+
+        homePoints = findViewById(R.id.home_points)
+        homeTaka = findViewById(R.id.home_taka)
+        homeTimerTitle = findViewById(R.id.home_timer_title)
+        homeTimer = findViewById(R.id.home_timer)
+        homeProgress = findViewById(R.id.home_progress)
+        homeTimerNote = findViewById(R.id.home_timer_note)
+        homeErrorCard = findViewById(R.id.home_error_card)
+        homeErrorText = findViewById(R.id.home_error_text)
+        btnHomeRetry = findViewById(R.id.btn_home_retry)
+        btnHomeEarn = findViewById(R.id.btn_home_earn)
+
+        earnStateTitle = findViewById(R.id.earn_state_title)
+        earnCountdown = findViewById(R.id.earn_countdown)
+        earnStateNote = findViewById(R.id.earn_state_note)
+        btnEarnRefresh = findViewById(R.id.btn_earn_refresh)
+        earnProgress = findViewById(R.id.earn_progress)
+        earnStatus = findViewById(R.id.earn_status)
+        offersContainer = findViewById(R.id.offers_container)
+        earnEmpty = findViewById(R.id.earn_empty)
+
+        cashTaka = findViewById(R.id.cash_taka)
+        cashPoints = findViewById(R.id.cash_points)
+        cashBkash = findViewById(R.id.cash_bkash)
+        cashMsg = findViewById(R.id.cash_msg)
+        btnCashout = findViewById(R.id.btn_cashout)
+        cashProgress = findViewById(R.id.cash_progress)
+        cashPayoutsContainer = findViewById(R.id.cash_payouts_container)
+        cashPayoutsEmpty = findViewById(R.id.cash_payouts_empty)
+
+        btnGoogleSignIn.setOnClickListener { startGoogleSignIn() }
+        btnSignOut.setOnClickListener {
+            signOutMessage = null
+            signOutEverywhere(null)
+        }
+
+        navItems[0].setOnClickListener { selectTab(TAB_HOME) }
+        navItems[1].setOnClickListener { selectTab(TAB_EARN) }
+        navItems[2].setOnClickListener { selectTab(TAB_CASHOUT) }
+        navItems[3].setOnClickListener { selectTab(TAB_HELP) }
+
+        btnHomeEarn.setOnClickListener { selectTab(TAB_EARN) }
+        btnHomeRetry.setOnClickListener {
+            if (!bound) {
+                bindDevice()
+            } else {
+                refreshHeartbeat(includePayouts = true)
+                if (currentTab == TAB_EARN) loadOffers(silent = false)
+            }
+        }
+        btnEarnRefresh.setOnClickListener { loadOffers(silent = false) }
+        btnCashout.setOnClickListener { submitCashout() }
+
+        renderAll()
+    }
+
+    /* --------------------------------- auth --------------------------------- */
+
+    private fun onAuthState(fa: FirebaseAuth) {
+        val user = fa.currentUser
+        if (user == null) {
+            resetSessionState()
+            currentUser = null
+            signingIn = false
+            showSignInScreen(signOutMessage)
+            return
+        }
+
+        currentUser = user
+        signingIn = false
+        signinProgress.visibility = View.GONE
+        btnGoogleSignIn.isEnabled = firebaseReady
+        if (bound || binding) return
+        signOutMessage = null
+        showMainShell()
+        bindDevice()
+    }
+
+    private fun startGoogleSignIn() {
+        if (!firebaseReady) {
+            showSignInScreen(firebaseSetupMessage ?: getString(R.string.signin_setup_missing))
+            return
+        }
+        if (signingIn) return
+        val client = googleClient
+        if (client == null) {
+            showSignInScreen(getString(R.string.signin_failed))
+            return
+        }
+        showSignInScreen(null)
+        try {
+            googleLauncher.launch(client.signInIntent)
+        } catch (t: Throwable) {
+            showSignInScreen(getString(R.string.signin_missing_play))
+        }
+    }
+
+    private fun handleGoogleResult(result: ActivityResult) {
+        try {
+            val account = GoogleSignIn.getSignedInAccountFromIntent(result.data)
+                .getResult(GoogleApiException::class.java)
+            val idToken = account.idToken
+            if (idToken.isNullOrBlank()) {
+                setSignInBusy(false)
+                showSignInScreen(getString(R.string.signin_no_token))
+                return
+            }
+            setSignInBusy(true)
+            scope.launch {
+                try {
+                    val credential = GoogleAuthProvider.getCredential(idToken, null)
+                    auth?.signInWithCredential(credential)?.await()
+                } catch (t: Throwable) {
+                    setSignInBusy(false)
+                    showSignInScreen(mapSignInError(t))
+                }
+            }
+        } catch (e: GoogleApiException) {
+            setSignInBusy(false)
+            if (e.statusCode == 12501) {
+                showSignInScreen(getString(R.string.signin_cancelled))
+            } else {
+                showSignInScreen(mapGoogleError(e.statusCode))
+            }
+        } catch (t: Throwable) {
+            setSignInBusy(false)
+            showSignInScreen(getString(R.string.signin_failed))
+        }
+    }
+
+    private fun setSignInBusy(busy: Boolean) {
+        signingIn = busy
+        btnGoogleSignIn.isEnabled = firebaseReady && !busy
+        signinProgress.visibility = if (busy) View.VISIBLE else View.GONE
+    }
+
+    private fun showSignInScreen(message: String?) {
+        signinScreen.visibility = View.VISIBLE
+        mainShell.visibility = View.GONE
+        if (message.isNullOrBlank()) {
+            signinMessage.visibility = View.GONE
+        } else {
+            signinMessage.text = message
+            signinMessage.visibility = View.VISIBLE
+        }
+        btnGoogleSignIn.isEnabled = firebaseReady && !signingIn
+        signinProgress.visibility = if (signingIn) View.VISIBLE else View.GONE
+    }
+
+    private fun showMainShell() {
+        signinScreen.visibility = View.GONE
+        mainShell.visibility = View.VISIBLE
+        signinProgress.visibility = View.GONE
+        homeErrorCard.visibility = View.GONE
+        currentTab = TAB_HOME
+        updateNav()
+        showScreen(TAB_HOME, animate = false)
+        renderAll()
+    }
+
+    private fun signOutEverywhere(message: String?) {
+        signOutMessage = message
+        currentUser = null
+        resetSessionState()
+        try {
+            if (firebaseReady) auth?.signOut()
+        } catch (_: Throwable) {
+        }
+        try {
+            googleClient?.signOut()
+        } catch (_: Throwable) {
+        }
+        showSignInScreen(message)
+    }
+
+    private fun resetSessionState() {
+        bound = false
+        binding = false
+        signingIn = false
+        heartbeatInFlight = false
+        offersLoading = false
+        cashBusy = false
+        deviceId = ""
+        fingerprintHash = ""
+        userInfo = null
+        session = null
+        offers = emptyList()
+        payouts = emptyList()
+        offersNotice = null
+        offersSignature = ""
+        remainingSec = 0L
+        lastHeartbeatAt = 0L
+        cashMsg.visibility = View.GONE
+    }
+
+    /* ----------------------------- bind + heartbeat -------------------------- */
+
+    private fun bindDevice() {
+        if (binding || bound) return
+        val user = currentUser ?: return
+        binding = true
+        homeErrorCard.visibility = View.GONE
+        bindFrame()
+        val activity = this
+        scope.launch {
+            var failure: String? = null
+            var lockMessage: String? = null
+            var showError = false
+            try {
+                val token = user.getIdToken(false).await().token
+                    ?: throw ApiException("AUTH_INVALID", getString(R.string.session_expired), 401)
+                val androidId = DeviceIdentity.androidId(activity)
+                if (androidId.isBlank()) {
+                    throw ApiException("BAD_DEVICE", getString(R.string.device_not_ready), 400)
+                }
+                val fingerprint = DeviceIdentity.fingerprint(activity)
+                val result = ApiClient.bind(token, androidId, fingerprint, DeviceIdentity.isCloneSpace())
+                if (!binding) return@launch
+                deviceId = result.user.deviceId
+                fingerprintHash = DeviceIdentity.fingerprintHash(fingerprint)
+                userInfo = result.user
+                session = result.session
+                remainingSec = result.session.remainingSeconds
+                bound = true
+                binding = false
+                lastHeartbeatAt = SystemClock.elapsedRealtime()
+                homeErrorCard.visibility = View.GONE
+                renderAll()
+                refreshHeartbeat(includePayouts = true)
+                loadOffers(silent = true)
+            } catch (e: ApiException) {
+                binding = false
+                failure = e.message ?: getString(R.string.generic_error)
+                when (e.code) {
+                    "DEVICE_LOCKED", "ACCOUNT_LOCKED" -> lockMessage = getString(R.string.signin_locked)
+                    "CLONE_DETECTED" -> lockMessage = e.message ?: getString(R.string.signin_locked)
+                    "AUTH_INVALID", "AUTH_REQUIRED" -> lockMessage = e.message ?: getString(R.string.session_expired)
+                    else -> showError = true
+                }
+            } catch (t: Throwable) {
+                binding = false
+                failure = getString(R.string.network_error)
+                showError = true
+            }
+            if (lockMessage != null) {
+                signOutEverywhere(lockMessage)
+            } else if (showError) {
+                showBindError(failure ?: getString(R.string.generic_error))
+            }
+        }
+    }
+
+    private fun bindFrame() {
+        homeTimerTitle.text = getString(R.string.home_timer_loading)
+        homeTimerNote.text = getString(R.string.home_timer_loading_note)
+        homeTimer.text = getString(R.string.home_timer_placeholder)
+        homeProgress.progress = 0
+        earnStateTitle.text = getString(R.string.earn_state_loading)
+        earnStateNote.text = getString(R.string.earn_state_loading_note)
+        earnCountdown.text = getString(R.string.home_timer_placeholder)
+    }
+
+    private fun showBindError(message: String) {
+        homeErrorText.text = message
+        homeErrorCard.visibility = View.VISIBLE
+        homeTimerTitle.text = getString(R.string.home_timer_loading)
+        homeTimerNote.text = getString(R.string.home_timer_loading_note)
+        renderAll()
+    }
+
+    private fun refreshHeartbeat(includePayouts: Boolean = false) {
+        if (!bound || heartbeatInFlight) return
+        val user = currentUser ?: return
+        if (deviceId.isBlank() || fingerprintHash.isBlank()) return
+        val did = deviceId
+        val fph = fingerprintHash
+        heartbeatInFlight = true
+        lastHeartbeatAt = SystemClock.elapsedRealtime()
+        scope.launch {
+            var errorText: String? = null
+            var showError = false
+            try {
+                val token = user.getIdToken(false).await().token
+                    ?: throw ApiException("AUTH_INVALID", getString(R.string.session_expired), 401)
+                val data = ApiClient.heartbeat(token, did, fph, includePayouts)
+                if (!bound || deviceId != did) return@launch
+                val oldState = session?.state
+                userInfo = data.user
+                session = data.session
+                remainingSec = data.session.remainingSeconds
+                if (includePayouts) payouts = data.payouts
+                homeErrorCard.visibility = View.GONE
+                if (oldState != null && oldState != data.session.state) {
+                    if (data.session.state == "break") {
+                        offers = emptyList()
+                        offersSignature = ""
+                        offersNotice = null
+                        earnStatus.visibility = View.GONE
+                    } else if (data.session.state == "earning" && currentTab == TAB_EARN) {
+                        loadOffers(silent = true)
+                    }
+                }
+                renderAll()
+            } catch (e: ApiException) {
+                if (!handleApiError(e)) {
+                    errorText = e.message ?: getString(R.string.network_error)
+                    showError = true
+                }
+            } catch (t: Throwable) {
+                errorText = getString(R.string.network_error)
+                showError = true
+            } finally {
+                heartbeatInFlight = false
+            }
+            if (showError && bound) {
+                homeErrorText.text = errorText ?: getString(R.string.network_error)
+                homeErrorCard.visibility = View.VISIBLE
+            }
+        }
+    }
+
+    private fun onTick() {
+        if (!bound) return
+        if (remainingSec > 0) remainingSec -= 1
+        updateTimerViews()
+        val elapsed = SystemClock.elapsedRealtime() - lastHeartbeatAt
+        val due = (remainingSec <= 0 && elapsed >= 5000L) || elapsed >= 15000L
+        if (due) refreshHeartbeat(false)
+    }
+
+    private fun handleApiError(e: ApiException): Boolean {
+        if (e.httpStatus == 401 || e.code == "AUTH_INVALID" || e.code == "AUTH_REQUIRED") {
+            signOutEverywhere(e.message ?: getString(R.string.session_expired))
+            return true
+        }
+        if (e.code == "DEVICE_MISMATCH" || e.code == "NOT_BOUND") {
+            signOutEverywhere(getString(R.string.signin_locked))
+            return true
+        }
+        return false
+    }
+
+    /* --------------------------------- tabs --------------------------------- */
+
+    private fun selectTab(tab: Int) {
+        if (tab == currentTab) return
+        currentTab = tab
+        updateNav()
+        showScreen(tab, animate = true)
+        when (tab) {
+            TAB_HOME -> renderHome()
+            TAB_EARN -> {
+                if (bound && session?.state == "earning" && !offersLoaded) {
+                    loadOffers(silent = false)
+                } else {
+                    renderEarn()
+                }
+            }
+            TAB_CASHOUT -> {
+                renderCash()
+                if (bound) refreshHeartbeat(includePayouts = true)
+            }
+        }
+    }
+
+    private fun updateNav() {
+        for (i in navItems.indices) {
+            val selected = i == currentTab
+            val item = navItems[i]
+            item.isSelected = selected
+            item.setBackgroundResource(if (selected) R.drawable.bg_nav_selected else R.drawable.bg_nav_item)
+            val icon = navIcons[i]
+            icon.animate().cancel()
+            icon.animate()
+                .scaleX(if (selected) 1.08f else 1f)
+                .scaleY(if (selected) 1.08f else 1f)
+                .setDuration(180L)
+                .start()
+        }
+    }
+
+    private fun showScreen(tab: Int, animate: Boolean) {
+        screens.forEachIndexed { index, view ->
+            view.animate().cancel()
+            if (index == tab) {
+                view.visibility = View.VISIBLE
+                if (animate) {
+                    view.alpha = 0f
+                    view.animate().alpha(1f).setDuration(180L).start()
+                } else {
+                    view.alpha = 1f
+                }
+            } else {
+                view.visibility = View.GONE
+                view.alpha = 1f
+            }
+        }
+    }
+
+    /* -------------------------------- rendering ------------------------------ */
+
+    private fun renderAll() {
+        renderHome()
+        renderEarn()
+        renderCash()
+    }
+
+    private fun renderHome() {
+        val points = userInfo?.points ?: 0L
+        homePoints.text = bn(formatPoints(points))
+        homeTaka.text = "≈ ৳ " + bn(String.format(Locale.US, "%.2f", points / 100.0))
+        when (session?.state) {
+            "earning" -> {
+                homeTimerTitle.text = getString(R.string.home_timer_earning)
+                homeTimerNote.text = getString(R.string.home_timer_earning_note)
+            }
+            "break" -> {
+                homeTimerTitle.text = getString(R.string.home_timer_break)
+                homeTimerNote.text = getString(R.string.home_timer_break_note)
+            }
+            else -> {
+                homeTimerTitle.text = getString(R.string.home_timer_loading)
+                homeTimerNote.text = getString(R.string.home_timer_loading_note)
+            }
+        }
+        btnHomeEarn.isEnabled = bound
+        updateTimerViews()
+    }
+
+    private fun updateTimerViews() {
+        val seconds = remainingSec.coerceAtLeast(0L)
+        val hours = seconds / 3600L
+        val minutes = (seconds % 3600L) / 60L
+        val secs = seconds % 60L
+        val text = bn(String.format(Locale.US, "%02d:%02d:%02d", hours, minutes, secs))
+        homeTimer.text = text
+        earnCountdown.text = text
+        homeProgress.max = 7200
+        homeProgress.progress = seconds.coerceAtMost(7200L).toInt()
+    }
+
+    private fun renderEarn() {
+        val state = session?.state
+        val earning = state == "earning"
+        val onBreak = state == "break"
+
+        earnStateTitle.text = when {
+            onBreak -> getString(R.string.earn_state_break)
+            earning -> getString(R.string.earn_state_earning)
+            else -> getString(R.string.earn_state_loading)
+        }
+        earnStateNote.text = when {
+            onBreak -> getString(R.string.earn_state_break_note)
+            earning -> getString(R.string.earn_state_earning_note)
+            else -> getString(R.string.earn_state_loading_note)
+        }
+        btnEarnRefresh.isEnabled = bound && earning && !offersLoading
+
+        if (onBreak) {
+            offersSignature = ""
+            offersContainer.removeAllViews()
+            offersContainer.visibility = View.GONE
+            earnProgress.visibility = View.GONE
+            earnStatus.visibility = View.GONE
+            earnEmpty.visibility = View.VISIBLE
+            earnEmpty.text = getString(R.string.earn_state_break_note)
+            return
+        }
+
+        if (!earning) {
+            offersSignature = ""
+            offersContainer.removeAllViews()
+            offersContainer.visibility = View.GONE
+            earnProgress.visibility = View.GONE
+            earnStatus.visibility = View.GONE
+            earnEmpty.visibility = View.VISIBLE
+            earnEmpty.text = if (bound) getString(R.string.earn_loading) else getString(R.string.earn_need_bind)
+            return
+        }
+
+        if (offersLoading) {
+            offersContainer.visibility = View.GONE
+            earnProgress.visibility = View.VISIBLE
+            earnStatus.visibility = View.GONE
+            earnEmpty.visibility = View.VISIBLE
+            earnEmpty.text = getString(R.string.earn_loading)
+            return
+        }
+
+        earnProgress.visibility = View.GONE
+        if (offers.isEmpty()) {
+            offersSignature = ""
+            offersContainer.removeAllViews()
+            offersContainer.visibility = View.GONE
+            earnEmpty.visibility = View.VISIBLE
+            earnEmpty.text = offersNotice ?: getString(R.string.earn_empty)
+            return
+        }
+
+        earnEmpty.visibility = View.GONE
+        offersContainer.visibility = View.VISIBLE
+        renderOffers()
+    }
+
+    private fun renderOffers() {
+        val signature = offers.joinToString("|") { it.url + "#" + it.title + "#" + it.estPoints }
+        if (signature == offersSignature && offersContainer.childCount > 0) return
+        offersContainer.removeAllViews()
+        val inflater = layoutInflater
+        for (offer in offers) {
+            val item = inflater.inflate(R.layout.item_offer, offersContainer, false)
+            item.findViewById<TextView>(R.id.offer_title).text = offer.title
+            val desc = item.findViewById<TextView>(R.id.offer_desc)
+            if (offer.description.isBlank()) {
+                desc.visibility = View.GONE
+            } else {
+                desc.text = offer.description
+            }
+            val pill = item.findViewById<TextView>(R.id.offer_points)
+            if (offer.estPoints > 0L) {
+                pill.text = getString(R.string.earn_est_points, bn(formatPoints(offer.estPoints)))
+            } else {
+                pill.visibility = View.GONE
+            }
+            item.findViewById<View>(R.id.offer_open).setOnClickListener { openInBrowser(offer.url) }
+            offersContainer.addView(item)
+        }
+        offersSignature = signature
+    }
+
+    private fun renderCash() {
+        val points = userInfo?.points ?: 0L
+        val wholeTaka = points / 100L
+        cashTaka.text = "৳ " + bn(formatPoints(wholeTaka))
+        cashPoints.text = getString(R.string.cash_points_format, bn(formatPoints(points)))
+        btnCashout.isEnabled = bound && points >= 5000L && !cashBusy
+        cashProgress.visibility = if (cashBusy) View.VISIBLE else View.GONE
+        (btnCashout as? TextView)?.text = if (cashBusy) getString(R.string.cash_processing) else getString(R.string.cash_button)
+        renderPayouts()
+    }
+
+    private fun renderPayouts() {
+        cashPayoutsContainer.removeAllViews()
+        if (payouts.isEmpty()) {
+            cashPayoutsEmpty.visibility = View.VISIBLE
+            return
+        }
+        cashPayoutsEmpty.visibility = View.GONE
+        for (payout in payouts.take(5)) {
+            val row = TextView(this)
+            row.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+            row.setTextColor(ContextCompat.getColor(this, R.color.navy))
+            row.setBackgroundResource(R.drawable.bg_soft_row)
+            val pad = dp(12)
+            row.setPadding(pad, pad, pad, pad)
+            val params = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+            params.topMargin = dp(8)
+            row.layoutParams = params
+            val label = when (payout.status) {
+                "paid" -> getString(R.string.payout_paid)
+                "rejected" -> getString(R.string.payout_rejected)
+                else -> getString(R.string.payout_requested)
+            }
+            val date = bn((payout.requestedAt ?: "").take(10).replace("-", "/"))
+            row.text = getString(R.string.cash_payout_row, bn(formatPoints(payout.taka)), label, date)
+            cashPayoutsContainer.addView(row)
+        }
+    }
+
+    /* --------------------------------- offers -------------------------------- */
+
+    private fun loadOffers(silent: Boolean) {
+        if (!bound || offersLoading) return
+        if (session?.state != "earning") {
+            renderEarn()
+            return
+        }
+        val user = currentUser ?: return
+        val did = deviceId
+        val fph = fingerprintHash
+        offersLoading = true
+        earnStatus.visibility = View.GONE
+        renderEarn()
+        scope.launch {
+            var success = false
+            var authHandled = false
+            var errorText: String? = null
+            try {
+                val token = user.getIdToken(false).await().token
+                    ?: throw ApiException("AUTH_INVALID", getString(R.string.session_expired), 401)
+                val result = ApiClient.offers(token, did, fph, "k24-app/1.0 (Android)")
+                if (bound && deviceId == did) {
+                    val oldState = session?.state
+                    session = result.session
+                    remainingSec = result.session.remainingSeconds
+                    offers = result.offers
+                    offersNotice = result.notice.ifBlank { null }
+                    offersLoaded = true
+                    lastHeartbeatAt = SystemClock.elapsedRealtime()
+                    if (oldState != null && oldState != result.session.state && result.session.state == "break") {
+                        offersSignature = ""
+                    }
+                    success = true
+                }
+            } catch (e: ApiException) {
+                if (handleApiError(e)) authHandled = true else errorText = e.message ?: getString(R.string.earn_offers_error)
+            } catch (t: Throwable) {
+                errorText = getString(R.string.network_error)
+            }
+            offersLoading = false
+            if (success) {
+                renderAll()
+            } else if (!authHandled && bound && deviceId == did) {
+                val message = errorText ?: getString(R.string.earn_offers_error)
+                offersNotice = message
+                earnStatus.text = message
+                earnStatus.visibility = View.VISIBLE
+                renderEarn()
+                if (!silent) toast(message)
+            }
+        }
+    }
+
+    private fun openInBrowser(url: String) {
+        if (!url.startsWith("https://", ignoreCase = true)) {
+            toast(getString(R.string.earn_link_unsafe))
+            return
+        }
+        val uri = Uri.parse(url)
+        // Always hand offers to Chrome, or the system browser as a fallback.
+        // This app has no WebView and never loads an offer inside itself.
+        try {
+            val chrome = Intent(Intent.ACTION_VIEW, uri)
+                .setPackage("com.android.chrome")
+                .addCategory(Intent.CATEGORY_BROWSABLE)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            startActivity(chrome)
+            return
+        } catch (_: Throwable) {
+        }
+        try {
+            val browser = Intent(Intent.ACTION_VIEW, uri)
+                .addCategory(Intent.CATEGORY_BROWSABLE)
+            startActivity(browser)
+        } catch (t: Throwable) {
+            toast(getString(R.string.earn_no_browser))
+        }
+    }
+
+    /* --------------------------------- cashout ------------------------------- */
+
+    private fun submitCashout() {
+        if (!bound) {
+            cashMsg.text = getString(R.string.cash_need_signin)
+            cashMsg.visibility = View.VISIBLE
+            return
+        }
+        if (cashBusy) return
+        val points = userInfo?.points ?: 0L
+        if (points < 5000L) {
+            cashMsg.text = getString(R.string.cash_below_min)
+            cashMsg.visibility = View.VISIBLE
+            return
+        }
+        val bkash = normalizeBkash(cashBkash.text.toString())
+        if (bkash == null) {
+            cashMsg.text = getString(R.string.cash_bad_number)
+            cashMsg.visibility = View.VISIBLE
+            return
+        }
+        val user = currentUser ?: return
+        val did = deviceId
+        val fph = fingerprintHash
+        cashBusy = true
+        cashMsg.visibility = View.GONE
+        renderCash()
+        scope.launch {
+            var success = false
+            var authHandled = false
+            var errorText: String? = null
+            var newPoints = 0L
+            var taka = 0L
+            var serverMessage = ""
+            try {
+                val token = user.getIdToken(false).await().token
+                    ?: throw ApiException("AUTH_INVALID", getString(R.string.session_expired), 401)
+                val result = ApiClient.cashout(token, did, fph, bkash)
+                if (bound && deviceId == did) {
+                    success = true
+                    newPoints = result.points
+                    taka = result.taka
+                    serverMessage = result.message
+                }
+            } catch (e: ApiException) {
+                if (handleApiError(e)) authHandled = true else errorText = e.message ?: getString(R.string.generic_error)
+            } catch (t: Throwable) {
+                errorText = getString(R.string.network_error)
+            }
+            cashBusy = false
+            if (authHandled) return@launch
+            if (success) {
+                val old = userInfo
+                if (old != null && deviceId == did) userInfo = old.copy(points = newPoints)
+                cashBkash.setText("")
+                cashMsg.text = serverMessage.ifBlank { getString(R.string.cash_success, bn(formatPoints(taka))) }
+                cashMsg.visibility = View.VISIBLE
+                renderAll()
+                refreshHeartbeat(includePayouts = true)
+            } else {
+                cashMsg.text = errorText ?: getString(R.string.generic_error)
+                cashMsg.visibility = View.VISIBLE
+                renderCash()
+            }
+        }
+    }
+
+    private fun normalizeBkash(input: String): String? {
+        var value = input.replace(Regex("[\\s-]"), "")
+        if (value.matches(Regex("^\\+?8801[3-9]\\d{8}$"))) {
+            value = "0" + value.replace(Regex("^\\+?880"), "")
+        }
+        return if (value.matches(Regex("^01[3-9]\\d{8}$"))) value else null
+    }
+
+    /* --------------------------------- helpers ------------------------------- */
+
+    private fun mapSignInError(t: Throwable): String {
+        val text = t.message.orEmpty()
+        if (t is FirebaseAuthException) {
+            when (t.errorCode) {
+                "ERROR_NETWORK_REQUEST_FAILED" -> return getString(R.string.signin_network)
+                "ERROR_OPERATION_NOT_ALLOWED", "ERROR_APP_NOT_AUTHORIZED",
+                "ERROR_INVALID_IDP_RESPONSE", "ERROR_INVALID_CREDENTIAL" -> return getString(R.string.signin_config_error)
+            }
+        }
+        if (text.contains("CONFIGURATION_NOT_FOUND") || text.contains("DEVELOPER_ERROR")) {
+            return getString(R.string.signin_config_error)
+        }
+        return getString(R.string.signin_failed)
+    }
+
+    private fun mapGoogleError(code: Int): String {
+        return when (code) {
+            12501 -> getString(R.string.signin_cancelled)
+            12500, 12502 -> getString(R.string.signin_missing_play)
+            7 -> getString(R.string.signin_network)
+            10 -> getString(R.string.signin_config_error)
+            else -> getString(R.string.signin_failed) + " (" + code + ")"
+        }
+    }
+
+    private fun formatPoints(value: Long): String = String.format(Locale.US, "%,d", value)
+
+    private fun bn(value: String): String {
+        val out = StringBuilder(value.length)
+        for (ch in value) {
+            out.append(
+                when (ch) {
+                    '0' -> '০'
+                    '1' -> '১'
+                    '2' -> '২'
+                    '3' -> '৩'
+                    '4' -> '৪'
+                    '5' -> '৫'
+                    '6' -> '৬'
+                    '7' -> '৭'
+                    '8' -> '৮'
+                    '9' -> '৯'
+                    else -> ch
+                }
+            )
+        }
+        return out.toString()
+    }
+
+    private fun dp(value: Int): Int {
+        return TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, value.toFloat(), resources.displayMetrics).toInt()
+    }
+
+    private fun toast(message: String) {
+        Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
+    }
+
+    companion object {
+        private const val TAB_HOME = 0
+        private const val TAB_EARN = 1
+        private const val TAB_CASHOUT = 2
+        private const val TAB_HELP = 3
+    }
+}

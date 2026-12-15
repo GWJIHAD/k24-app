@@ -1,0 +1,116 @@
+rules_version = '2';
+
+// k24-consol Firestore rules.
+// The Android app never writes Firestore. Only the server (Firebase Admin SDK,
+// which bypasses these rules) changes points, device locks, payouts, ledger and
+// postbacks. These rules also keep the existing Cloud Console site and admin
+// page working.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function ownerEmail() {
+      return 'jahidulhasanjiyad@gmail.com';
+    }
+
+    function adminEmail() {
+      return exists(/databases/$(database)/documents/settings/admin)
+        ? get(/databases/$(database)/documents/settings/admin).data.get('email', '')
+        : '';
+    }
+
+    function isAdmin() {
+      return signedIn() && (
+        request.auth.token.email == ownerEmail() ||
+        (adminEmail() != '' && request.auth.token.email == adminEmail())
+      );
+    }
+
+    function terminalData() {
+      return get(/databases/$(database)/documents/settings/terminal).data;
+    }
+
+    function hasTerminalAccess() {
+      return exists(/databases/$(database)/documents/settings/terminal) && (
+        terminalData().get('globalEnabled', false) == true ||
+        (
+          signedIn() && (
+            request.auth.uid in terminalData().get('allowedUids', []) ||
+            request.auth.token.email in terminalData().get('allowedEmails', [])
+          )
+        )
+      );
+    }
+
+    // ------------------------------ existing site ------------------------------
+
+    match /settings/admin {
+      allow read: if true;
+      // "Claim admin" only works while settings/admin does not exist yet.
+      allow create: if signedIn() && request.resource.data.email == request.auth.token.email;
+      allow update: if isAdmin();
+      allow delete: if false;
+    }
+
+    match /settings/terminal {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    match /settings/server {
+      // The console secret lives here, so only the admin or a console user may read it.
+      allow read: if isAdmin() || hasTerminalAccess();
+      allow write: if isAdmin();
+    }
+
+    match /settings/telegram {
+      allow read, write: if isAdmin();
+    }
+
+    // ------------------------------- k24 app data ------------------------------
+
+    // Ads App settings are read and written only by the server's admin routes.
+    match /settings/ads_app {
+      allow read, write: if false;
+    }
+
+    // The site may touch only uid, email and lastSeen on its own user document.
+    // The app user's points and locks are owned by the server.
+    match /users/{uid} {
+      allow read: if isAdmin() || (signedIn() && request.auth.uid == uid);
+      allow create: if signedIn() && request.auth.uid == uid &&
+        request.resource.data.keys().hasOnly(['uid', 'email', 'lastSeen']) &&
+        request.resource.data.uid == uid;
+      allow update: if signedIn() && request.auth.uid == uid &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['uid', 'email', 'lastSeen']);
+      allow delete: if false;
+    }
+
+    match /device_locks/{deviceId} {
+      allow read, write: if false;
+    }
+
+    match /ledger/{entryId} {
+      allow read, write: if false;
+    }
+
+    match /payouts/{payoutId} {
+      allow read, write: if false;
+    }
+
+    match /postbacks/{postbackId} {
+      allow read, write: if false;
+    }
+
+    match /ip_accounts/{ipHash} {
+      allow read, write: if false;
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
