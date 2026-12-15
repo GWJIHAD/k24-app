@@ -1,0 +1,28 @@
+{
+  "project_info": {
+    "project_number": "417249442161",
+    "firebase_url": "https://k24-consol-default-rtdb.firebaseio.com",
+    "project_id": "k24-consol",
+    "storage_bucket": "k24-consol.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:417249442161:android:7235ed317acd6546d91ed0",
+        "android_client_info": { "package_name": "com.k24.rewards" }
+      },
+      "oauth_client": [
+        { "client_id": "417249442161-shn1n1mitcm2kfpbkhognrbpgird4r27.apps.googleusercontent.com", "client_type": 3 }
+      ],
+      "api_key": [ { "current_key": "AIzaSyAAhb2dsswe4YGQjEsaac_SVLqkh8IHThM" } ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            { "client_id": "417249442161-shn1n1mitcm2kfpbkhognrbpgird4r27.apps.googleusercontent.com", "client_type": 3 }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
