@@ -1,5 +1,8 @@
 package com.k24.rewards
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
@@ -16,6 +19,7 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.ActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import com.google.android.gms.auth.api.signin.GoogleSignIn
@@ -45,7 +49,6 @@ class MainActivity : AppCompatActivity() {
     private lateinit var btnGoogleSignIn: View
     private lateinit var signinProgress: View
     private lateinit var mainShell: View
-    private lateinit var btnSignOut: View
     private lateinit var screens: List<View>
     private lateinit var navItems: List<LinearLayout>
     private lateinit var navIcons: List<ImageView>
@@ -79,6 +82,13 @@ class MainActivity : AppCompatActivity() {
     private lateinit var cashPayoutsContainer: LinearLayout
     private lateinit var cashPayoutsEmpty: TextView
 
+    private lateinit var profileName: TextView
+    private lateinit var profileEmail: TextView
+    private lateinit var profileCode: TextView
+    private lateinit var btnCopyCode: View
+    private lateinit var btnProfileLogout: View
+    private lateinit var profileMsg: TextView
+
     /* --------------------------------- state -------------------------------- */
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -96,6 +106,7 @@ class MainActivity : AppCompatActivity() {
     private var offersLoading = false
     private var cashBusy = false
     private var offersLoaded = false
+    private var logoutBusy = false
 
     private var currentTab = TAB_HOME
     private var currentUser: FirebaseUser? = null
@@ -229,25 +240,27 @@ class MainActivity : AppCompatActivity() {
         btnGoogleSignIn = findViewById(R.id.btn_google_signin)
         signinProgress = findViewById(R.id.signin_progress)
         mainShell = findViewById(R.id.main_shell)
-        btnSignOut = findViewById(R.id.btn_signout)
 
         screens = listOf(
             findViewById(R.id.screen_home),
             findViewById(R.id.screen_earn),
             findViewById(R.id.screen_cashout),
-            findViewById(R.id.screen_help)
+            findViewById(R.id.screen_help),
+            findViewById(R.id.screen_profile)
         )
         navItems = listOf(
             findViewById(R.id.nav_home),
             findViewById(R.id.nav_earn),
             findViewById(R.id.nav_cashout),
-            findViewById(R.id.nav_help)
+            findViewById(R.id.nav_help),
+            findViewById(R.id.nav_profile)
         )
         navIcons = listOf(
             findViewById(R.id.nav_icon_home),
             findViewById(R.id.nav_icon_earn),
             findViewById(R.id.nav_icon_cashout),
-            findViewById(R.id.nav_icon_help)
+            findViewById(R.id.nav_icon_help),
+            findViewById(R.id.nav_icon_profile)
         )
 
         homePoints = findViewById(R.id.home_points)
@@ -279,16 +292,23 @@ class MainActivity : AppCompatActivity() {
         cashPayoutsContainer = findViewById(R.id.cash_payouts_container)
         cashPayoutsEmpty = findViewById(R.id.cash_payouts_empty)
 
+        profileName = findViewById(R.id.profile_name)
+        profileEmail = findViewById(R.id.profile_email)
+        profileCode = findViewById(R.id.profile_device_code)
+        btnCopyCode = findViewById(R.id.btn_copy_code)
+        btnProfileLogout = findViewById(R.id.btn_profile_logout)
+        profileMsg = findViewById(R.id.profile_msg)
+
         btnGoogleSignIn.setOnClickListener { startGoogleSignIn() }
-        btnSignOut.setOnClickListener {
-            signOutMessage = null
-            signOutEverywhere(null)
-        }
 
         navItems[0].setOnClickListener { selectTab(TAB_HOME) }
         navItems[1].setOnClickListener { selectTab(TAB_EARN) }
         navItems[2].setOnClickListener { selectTab(TAB_CASHOUT) }
         navItems[3].setOnClickListener { selectTab(TAB_HELP) }
+        navItems[4].setOnClickListener { selectTab(TAB_PROFILE) }
+
+        btnCopyCode.setOnClickListener { copyDeviceCode() }
+        btnProfileLogout.setOnClickListener { confirmLogout() }
 
         btnHomeEarn.setOnClickListener { selectTab(TAB_EARN) }
         btnHomeRetry.setOnClickListener {
@@ -442,6 +462,8 @@ class MainActivity : AppCompatActivity() {
         remainingSec = 0L
         lastHeartbeatAt = 0L
         cashMsg.visibility = View.GONE
+        logoutBusy = false
+        profileMsg.visibility = View.GONE
     }
 
     /* ----------------------------- bind + heartbeat -------------------------- */
@@ -467,8 +489,16 @@ class MainActivity : AppCompatActivity() {
                 val fingerprint = DeviceIdentity.fingerprint(activity)
                 val deviceRisk = DeviceRiskDetector.detect()
                 val integrityToken = IntegrityHelper.fetchToken(activity, token)
+                val displayName = user.displayName.orEmpty().trim().ifBlank {
+                    try {
+                        GoogleSignIn.getLastSignedInAccount(activity)?.displayName.orEmpty().trim()
+                    } catch (_: Throwable) {
+                        ""
+                    }
+                }
                 val result = ApiClient.bind(
                     token,
+                    displayName,
                     androidId,
                     fingerprint,
                     DeviceIdentity.isCloneSpace(),
@@ -556,7 +586,7 @@ class MainActivity : AppCompatActivity() {
                     offersNotice = data.user.earningBlockedMessage.ifBlank { null }
                 }
                 if (oldState != null && oldState != data.session.state) {
-                    if (data.session.state == "break") {
+                    if (data.session.state == "limit") {
                         offers = emptyList()
                         offersSignature = ""
                         offersNotice = null
@@ -625,6 +655,11 @@ class MainActivity : AppCompatActivity() {
                 renderCash()
                 if (bound) refreshHeartbeat(includePayouts = true)
             }
+            TAB_PROFILE -> {
+                profileMsg.visibility = View.GONE
+                renderProfile()
+                if (bound) refreshHeartbeat(false)
+            }
         }
     }
 
@@ -668,6 +703,7 @@ class MainActivity : AppCompatActivity() {
         renderHome()
         renderEarn()
         renderCash()
+        renderProfile()
     }
 
     private fun renderHome() {
@@ -684,9 +720,9 @@ class MainActivity : AppCompatActivity() {
                 homeTimerTitle.text = getString(R.string.home_timer_earning)
                 homeTimerNote.text = getString(R.string.home_timer_earning_note)
             }
-            session?.state == "break" -> {
-                homeTimerTitle.text = getString(R.string.home_timer_break)
-                homeTimerNote.text = getString(R.string.home_timer_break_note)
+            session?.state == "limit" -> {
+                homeTimerTitle.text = getString(R.string.home_timer_limit)
+                homeTimerNote.text = getString(R.string.home_timer_limit_note)
             }
             else -> {
                 homeTimerTitle.text = getString(R.string.home_timer_loading)
@@ -705,35 +741,129 @@ class MainActivity : AppCompatActivity() {
         val text = bn(String.format(Locale.US, "%02d:%02d:%02d", hours, minutes, secs))
         homeTimer.text = text
         earnCountdown.text = text
-        homeProgress.max = 7200
-        homeProgress.progress = seconds.coerceAtMost(7200L).toInt()
+        homeProgress.max = 21600
+        homeProgress.progress = seconds.coerceAtMost(21600L).toInt()
+    }
+
+    private fun renderProfile() {
+        val info = userInfo
+        val displayName = info?.name?.ifBlank { null }
+            ?: currentUser?.displayName?.ifBlank { null }
+            ?: getString(R.string.profile_loading)
+        profileName.text = displayName
+        profileEmail.text = info?.email?.ifBlank { null }
+            ?: currentUser?.email?.ifBlank { null }
+            ?: "—"
+        val code = info?.deviceCode.orEmpty()
+        profileCode.text = if (code.length == 12) formatDeviceCode(code) else getString(R.string.profile_loading)
+        btnCopyCode.isEnabled = code.length == 12
+        val allowed = info?.allowLogout == true
+        btnProfileLogout.visibility = if (allowed) View.VISIBLE else View.GONE
+        btnProfileLogout.isEnabled = allowed && !logoutBusy
+        (btnProfileLogout as? TextView)?.text = if (logoutBusy) getString(R.string.profile_logout_busy) else getString(R.string.profile_logout)
+    }
+
+    /** "ABCD1234EFGH" -> "ABCD 1234 EFGH" so it is easy to read out loud. */
+    private fun formatDeviceCode(code: String): String {
+        val clean = code.uppercase()
+        return listOf(clean.take(4), clean.substring(4, 8), clean.substring(8, 12)).joinToString(" ")
+    }
+
+    private fun copyDeviceCode() {
+        val code = userInfo?.deviceCode.orEmpty()
+        if (code.length != 12) return
+        try {
+            val manager = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+            manager.setPrimaryClip(ClipData.newPlainText("device_code", code))
+            toast(getString(R.string.profile_copied))
+        } catch (_: Throwable) {
+            toast(getString(R.string.profile_copy_failed))
+        }
+    }
+
+    /** Logout is OFF by default. The button appears only when the server says allowLogout = true. */
+    private fun confirmLogout() {
+        if (logoutBusy) return
+        val info = userInfo
+        if (info?.allowLogout != true) {
+            btnProfileLogout.visibility = View.GONE
+            return
+        }
+        AlertDialog.Builder(this)
+            .setTitle(R.string.profile_logout_title)
+            .setMessage(R.string.profile_logout_message)
+            .setPositiveButton(R.string.profile_logout_yes) { _, _ -> requestLogout() }
+            .setNegativeButton(R.string.profile_logout_cancel, null)
+            .show()
+    }
+
+    private fun requestLogout() {
+        if (logoutBusy) return
+        val user = currentUser ?: return
+        if (userInfo?.allowLogout != true) {
+            btnProfileLogout.visibility = View.GONE
+            return
+        }
+        logoutBusy = true
+        profileMsg.visibility = View.GONE
+        renderProfile()
+        scope.launch {
+            var allowed = false
+            var errorText: String? = null
+            try {
+                val token = user.getIdToken(false).await().token
+                    ?: throw ApiException("AUTH_INVALID", getString(R.string.session_expired), 401)
+                // The server is the judge: it rejects logout when allowLogout is off.
+                ApiClient.logout(token)
+                allowed = true
+            } catch (e: ApiException) {
+                if (e.code == "LOGOUT_NOT_ALLOWED" || e.httpStatus == 403) {
+                    val old = userInfo
+                    if (old != null) userInfo = old.copy(allowLogout = false)
+                    errorText = getString(R.string.profile_logout_blocked)
+                } else if (!handleApiError(e)) {
+                    errorText = e.message ?: getString(R.string.generic_error)
+                }
+            } catch (t: Throwable) {
+                errorText = getString(R.string.network_error)
+            }
+            logoutBusy = false
+            if (allowed) {
+                signOutMessage = null
+                signOutEverywhere(null)
+            } else if (errorText != null) {
+                profileMsg.text = errorText
+                profileMsg.visibility = View.VISIBLE
+                renderProfile()
+            }
+        }
     }
 
     private fun renderEarn() {
         val state = session?.state
         val earning = state == "earning"
-        val onBreak = state == "break"
+        val limitReached = state == "limit"
 
         earnStateTitle.text = when {
-            onBreak -> getString(R.string.earn_state_break)
+            limitReached -> getString(R.string.earn_state_limit)
             earning -> getString(R.string.earn_state_earning)
             else -> getString(R.string.earn_state_loading)
         }
         earnStateNote.text = when {
-            onBreak -> getString(R.string.earn_state_break_note)
+            limitReached -> getString(R.string.earn_state_limit_note)
             earning -> getString(R.string.earn_state_earning_note)
             else -> getString(R.string.earn_state_loading_note)
         }
         btnEarnRefresh.isEnabled = bound && earning && !offersLoading
 
-        if (onBreak) {
+        if (limitReached) {
             offersSignature = ""
             offersContainer.removeAllViews()
             offersContainer.visibility = View.GONE
             earnProgress.visibility = View.GONE
             earnStatus.visibility = View.GONE
             earnEmpty.visibility = View.VISIBLE
-            earnEmpty.text = getString(R.string.earn_state_break_note)
+            earnEmpty.text = getString(R.string.earn_state_limit_note)
             return
         }
 
@@ -867,7 +997,7 @@ class MainActivity : AppCompatActivity() {
                     offersNotice = result.notice.ifBlank { null }
                     offersLoaded = true
                     lastHeartbeatAt = SystemClock.elapsedRealtime()
-                    if (oldState != null && oldState != result.session.state && result.session.state == "break") {
+                    if (oldState != null && oldState != result.session.state && result.session.state == "limit") {
                         offersSignature = ""
                     }
                     success = true
@@ -1057,5 +1187,6 @@ class MainActivity : AppCompatActivity() {
         private const val TAB_EARN = 1
         private const val TAB_CASHOUT = 2
         private const val TAB_HELP = 3
+        private const val TAB_PROFILE = 4
     }
 }

@@ -7,11 +7,11 @@
     <string name="signin_welcome">স্বাগতম!</string>
     <string name="signin_subtitle">অফার দেখুন, পয়েন্ট জমান, bKash-এ টাকা নিন।</string>
     <string name="signin_google">Google দিয়ে সাইন ইন করুন</string>
-    <string name="signin_note">একটি ফোনে সারাজীবন একটিই Google একাউন্ট চলবে। অন্য একাউন্ট দিয়ে ঢোকা যাবে না।</string>
+    <string name="signin_note">একটি ফোনে সর্বোচ্চ ২টি Google একাউন্ট চলবে। তৃতীয় একাউন্ট খোলা যাবে না। অ্যাপ থেকে লগ আউট বন্ধ থাকে; অ্যাডমিন অনুমতি দিলে লগ আউট করা যাবে।</string>
     <string name="signin_setup_missing">অ্যাপটি এখনো সেটআপ হয়নি। Firebase থেকে google-services.json নামিয়ে app/google-services.json জায়গায় বসান (অথবা AppConfig.kt-এ মান দিন)। বিস্তারিত README.md ফাইলে আছে।</string>
     <string name="signin_firebase_failed">Firebase চালু করা যায়নি। AppConfig.kt-এর মান আবার দেখুন।</string>
     <string name="signin_signing_in">সাইন ইন হচ্ছে…</string>
-    <string name="signin_locked">এই ফোনে অন্য একাউন্ট চলবে না</string>
+    <string name="signin_locked">এই ফোনে সর্বোচ্চ ২টি একাউন্ট চলবে। নতুন একাউন্ট খোলা যাবে না।</string>
     <string name="signin_cancelled">সাইন-ইন বাতিল হয়েছে।</string>
     <string name="signin_no_token">Google থেকে সাইন-ইন টোকেন পাওয়া যায়নি। আবার চেষ্টা করুন।</string>
     <string name="signin_missing_play">Google Play Services পাওয়া যায়নি বা ঠিক নেই।</string>
@@ -25,19 +25,19 @@
     <string name="nav_earn">আয় করুন</string>
     <string name="nav_cashout">ক্যাশ আউট</string>
     <string name="nav_help">সাহায্য</string>
-    <string name="header_signout">সাইন আউট</string>
+    <string name="nav_profile">প্রোফাইল</string>
 
     <!-- Home -->
     <string name="home_points_label">আপনার পয়েন্ট</string>
     <string name="home_points_zero">০</string>
     <string name="home_taka_zero">≈ ৳ ০.০০</string>
     <string name="home_rate">১০০ পয়েন্ট = ১ টাকা</string>
-    <string name="home_timer_earning">আয়ের সময় চলছে</string>
-    <string name="home_timer_break">বিশ্রামের সময় চলছে</string>
+    <string name="home_timer_earning">আজকের আয়ের সময় চলছে</string>
+    <string name="home_timer_limit">আজকের আয়ের সময় শেষ</string>
     <string name="home_timer_loading">সময় লোড হচ্ছে…</string>
     <string name="home_timer_placeholder">০০:০০:০০</string>
-    <string name="home_timer_earning_note">একটানা ২ ঘণ্টা আয় করা যায়। এরপর ২ ঘণ্টা বিশ্রাম। সময় সার্ভারের ঘড়ি অনুযায়ী গণনা হয়।</string>
-    <string name="home_timer_break_note">২ ঘণ্টা আয়ের সময় শেষ। বিশ্রামের কাউন্টডাউন শেষ হলে অফার আবার চালু হবে।</string>
+    <string name="home_timer_earning_note">দিনে মোট ৬ ঘণ্টা যেকোনো সময় আয় করা যায়। নির্দিষ্ট বিশ্রামের সময় নেই। সময় সার্ভারের ঘড়ি অনুযায়ী গণনা হয়।</string>
+    <string name="home_timer_limit_note">আজকের ৬ ঘণ্টা আয়ের সময় শেষ হয়েছে। কাল (বাংলাদেশ সময় রাত ১২টার পর) আবার ৬ ঘণ্টা পাওয়া যাবে।</string>
     <string name="home_timer_blocked">এই ডিভাইসে আয় বন্ধ আছে</string>
     <string name="earn_blocked_generic">ডিভাইসের নিরাপত্তা যাচাই ব্যর্থ হওয়ায় এই ডিভাইসে আয় বন্ধ আছে।</string>
     <string name="home_timer_loading_note">সার্ভারের সাথে যুক্ত হওয়ার পর সময় দেখা যাবে।</string>
@@ -51,11 +51,11 @@
     <string name="earn_subtitle">অফার শেষ করলে নেটওয়ার্ক যাচাই করার পর পয়েন্ট যোগ হবে। অফার Chrome-এ খোলে।</string>
     <string name="earn_state_loading">সময় লোড হচ্ছে…</string>
     <string name="earn_state_earning">এখন আয় করা যাবে</string>
-    <string name="earn_state_break">বিশ্রাম চলছে</string>
+    <string name="earn_state_limit">আজকের আয়ের সময় শেষ</string>
     <string name="earn_state_offline">সার্ভারের সাথে যোগাযোগ হচ্ছে না</string>
     <string name="earn_state_loading_note">একটু অপেক্ষা করুন।</string>
-    <string name="earn_state_earning_note">নিচের যেকোনো অফার বেছে নিন। সময় শেষ হলে ২ ঘণ্টা বিশ্রাম নিতে হবে।</string>
-    <string name="earn_state_break_note">কাউন্টডাউন শেষ হলে অফার আবার আসবে। এই সময় অফার দেখানো হয় না।</string>
+    <string name="earn_state_earning_note">নিচের যেকোনো অফার বেছে নিন। দিনে মোট ৬ ঘণ্টা যেকোনো সময় আয় করা যায়।</string>
+    <string name="earn_state_limit_note">আজকের ৬ ঘণ্টা আয়ের সময় শেষ হয়েছে। কাল আবার অফার আসবে। এই সময় অফার দেখানো হয় না।</string>
     <string name="earn_list_title">আপনার জন্য অফার</string>
     <string name="earn_refresh">নতুন অফার</string>
     <string name="earn_loading">অফার লোড হচ্ছে…</string>
@@ -100,19 +100,40 @@
     <string name="help_a2">১০০ পয়েন্ট = ১ টাকা। ৫০০০ পয়েন্ট হলে ৫০ টাকা ক্যাশ আউট করা যায়।</string>
     <string name="help_q3">টাকা কীভাবে পাব?</string>
     <string name="help_a3">ক্যাশ আউট ট্যাবে আপনার bKash নম্বর দিয়ে অনুরোধ করুন। অনুমোদনের পর প্রতি মাসে একবার ম্যানুয়ালি bKash-এ টাকা পাঠানো হয়।</string>
-    <string name="help_q4">২ ঘণ্টা নিয়ম কী?</string>
-    <string name="help_a4">একটানা ২ ঘণ্টা আয় করা যায়। এরপর ২ ঘণ্টা বিশ্রাম। কাউন্টডাউন সার্ভারের ঘড়ি অনুযায়ী চলে, তাই ফোনের সময় বদলালেও কিছু হয় না।</string>
+    <string name="help_q4">দিনে কত ঘণ্টা আয় করা যায়?</string>
+    <string name="help_a4">দিনে মোট ৬ ঘণ্টা (৩৬০ মিনিট) যেকোনো সময় আয় করা যায়। নির্দিষ্ট বিশ্রামের সময় নেই। বাংলাদেশ সময় রাত ১২টার পর আবার ৬ ঘণ্টা পাওয়া যাবে। কাউন্টডাউন সার্ভারের ঘড়ি অনুযায়ী চলে, তাই ফোনের সময় বদলালেও কিছু হয় না।</string>
     <string name="help_q5">একাধিক একাউন্ট খোলা যাবে?</string>
-    <string name="help_a5">না। একটি ফোনে সারাজীবন একটিই Google একাউন্ট চলবে। একটি ইন্টারনেট সংযোগে সর্বোচ্চ ২টি একাউন্ট। VPN, ডাটা সেন্টার বা ক্লোন অ্যাপ ব্যবহার করলে অ্যাকাউন্ট সাময়িকভাবে বন্ধ হতে পারে।</string>
+    <string name="help_a5">একটি ফোনে সর্বোচ্চ ২টি Google একাউন্ট চলবে। তৃতীয় একাউন্ট খোলা যাবে না। একটি ইন্টারনেট সংযোগে সর্বোচ্চ ২টি একাউন্ট। VPN, ডাটা সেন্টার বা ক্লোন অ্যাপ ব্যবহার করলে অ্যাকাউন্ট সাময়িকভাবে বন্ধ হতে পারে।</string>
     <string name="help_q6">অফার খুলছে না?</string>
     <string name="help_a6">অফার Chrome ব্রাউজারে খোলে। Chrome না থাকলে ফোনের অন্য ব্রাউজারে খুলবে। অ্যাপের ভিতরে কোনো WebView নেই। ইন্টারনেট ঠিক আছে কিনা দেখুন।</string>
+    <string name="help_q7">লগ আউট করব কীভাবে?</string>
+    <string name="help_a7">অ্যাপে লগ আউট বন্ধ থাকে। প্রোফাইল ট্যাবে আপনার ১২ অক্ষরের ডিভাইস আইডি আছে; সেটি অ্যাডমিনকে পাঠান। অ্যাডমিন অনুমতি দিলে প্রোফাইল ট্যাবে লগ আউট বাটন দেখা যাবে।</string>
     <string name="help_footer">সাহায্য দরকার হলে অ্যাপের অ্যাডমিনের সাথে যোগাযোগ করুন।</string>
+
+    <!-- Profile -->
+    <string name="profile_title">প্রোফাইল</string>
+    <string name="profile_name_label">নাম</string>
+    <string name="profile_email_label">Google ইমেইল</string>
+    <string name="profile_device_id_label">ডিভাইস আইডি (১২ অক্ষর)</string>
+    <string name="profile_code_loading">লোড হচ্ছে…</string>
+    <string name="profile_copy">কোড কপি করুন</string>
+    <string name="profile_copied">ডিভাইস আইডি কপি হয়েছে।</string>
+    <string name="profile_copy_failed">কপি করা যায়নি। কোডটি দেখে হাতে লিখে নিন।</string>
+    <string name="profile_code_note">এই কোডটি আপনার ফোনের জন্য স্থায়ী। লগ আউট বা অন্য অ্যাকাউন্টের জন্য অনুমতি দরকার হলে এই কোডটি অ্যাডমিনকে পাঠান।</string>
+    <string name="profile_logout">লগ আউট</string>
+    <string name="profile_logout_title">লগ আউট করবেন?</string>
+    <string name="profile_logout_message">লগ আউট করলে আবার একই Google একাউন্ট দিয়ে লগ ইন করা যাবে। লগ আউট চালু আছে শুধু অ্যাডমিনের অনুমতি থাকায়।</string>
+    <string name="profile_logout_yes">হ্যাঁ, লগ আউট</string>
+    <string name="profile_logout_cancel">না</string>
+    <string name="profile_logout_busy">লগ আউট হচ্ছে…</string>
+    <string name="profile_logout_blocked">এই একাউন্টে লগ আউট বন্ধ আছে। অ্যাডমিন অনুমতি দিলে লগ আউট করা যাবে।</string>
+    <string name="profile_loading">লোড হচ্ছে…</string>
 
     <!-- Device and errors -->
     <string name="device_not_ready">ডিভাইসের আইডি পাওয়া যায়নি। আবার চেষ্টা করুন।</string>
     <string name="network_error">ইন্টারনেট বা সার্ভারের সাথে যোগাযোগ করা যাচ্ছে না।</string>
     <string name="generic_error">কিছু একটা সমস্যা হয়েছে। আবার চেষ্টা করুন।</string>
     <string name="session_expired">সাইন-ইন মেয়াদ শেষ হয়েছে। আবার সাইন ইন করুন।</string>
-    <string name="device_mismatch">এই ফোনে অন্য একাউন্ট চলবে না</string>
+    <string name="device_mismatch">এই ফোনে সর্বোচ্চ ২টি একাউন্ট চলবে। নতুন একাউন্ট খোলা যাবে না।</string>
     <string name="signature_blocked">অ্যাপটি পরিবর্তন বা নতুন করে সাইন করা হয়েছে। নিরাপত্তার জন্য অ্যাপটি চলবে না। Google Play থেকে আসল অ্যাপটি ইনস্টল করুন।</string>
 </resources>

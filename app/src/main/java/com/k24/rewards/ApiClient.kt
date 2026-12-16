@@ -17,10 +17,13 @@ class ApiException(
 
 data class UserInfo(
     val uid: String,
+    val name: String,
     val email: String,
     val points: Long,
     val totalPaidTaka: Double,
     val deviceId: String,
+    val deviceCode: String,
+    val allowLogout: Boolean,
     val holdUntil: String?,
     val bannedUntil: String?,
     val earningBlocked: Boolean,
@@ -92,6 +95,7 @@ object ApiClient {
 
     suspend fun bind(
         idToken: String,
+        name: String,
         androidId: String,
         fingerprint: DeviceFingerprint,
         cloneDetected: Boolean,
@@ -100,6 +104,7 @@ object ApiClient {
     ): BindResult = withContext(Dispatchers.IO) {
         val body = JSONObject()
             .put("androidId", androidId)
+            .put("name", name)
             .put("clone", cloneDetected)
             .put(
                 "fingerprint",
@@ -172,6 +177,12 @@ object ApiClient {
         )
     }
 
+    /** Server-side logout gate. The server answers 403 LOGOUT_NOT_ALLOWED when allowLogout is off. */
+    suspend fun logout(idToken: String): String = withContext(Dispatchers.IO) {
+        val json = request("POST", "/api/logout", idToken, null, null, JSONObject(), null)
+        json.str("message")
+    }
+
     /* ------------------------------ HTTP and JSON ----------------------------- */
 
     private fun request(
@@ -238,14 +249,21 @@ object ApiClient {
 
     private fun parseUser(json: JSONObject?): UserInfo {
         if (json == null) {
-            return UserInfo("", "", 0L, 0.0, "", null, null, false, "")
+            return UserInfo(
+                uid = "", name = "", email = "", points = 0L, totalPaidTaka = 0.0,
+                deviceId = "", deviceCode = "", allowLogout = false,
+                holdUntil = null, bannedUntil = null, earningBlocked = false, earningBlockedMessage = ""
+            )
         }
         return UserInfo(
             uid = json.str("uid"),
+            name = json.str("name"),
             email = json.str("email"),
             points = json.optLong("points", 0L),
             totalPaidTaka = json.optDouble("totalPaidTaka", 0.0),
             deviceId = json.str("deviceId"),
+            deviceCode = json.str("deviceCode"),
+            allowLogout = json.optBoolean("allowLogout", false),
             holdUntil = json.str("holdUntil").ifBlank { null },
             bannedUntil = json.str("bannedUntil").ifBlank { null },
             earningBlocked = json.optBoolean("earningBlocked", false),

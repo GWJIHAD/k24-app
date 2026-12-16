@@ -155,19 +155,6 @@
                 android:textColor="@color/ink_3"
                 android:textSize="12sp" />
 
-            <androidx.appcompat.widget.AppCompatButton
-                android:id="@+id/btn_signout"
-                style="@style/K24Button"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:background="@drawable/bg_button_outline"
-                android:minWidth="0dp"
-                android:minHeight="44dp"
-                android:paddingStart="14dp"
-                android:paddingEnd="14dp"
-                android:text="@string/header_signout"
-                android:textColor="@color/navy"
-                android:textSize="12sp" />
         </LinearLayout>
 
         <FrameLayout
@@ -196,6 +183,12 @@
             <include
                 android:id="@+id/screen_help"
                 layout="@layout/screen_help"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent" />
+
+            <include
+                android:id="@+id/screen_profile"
+                layout="@layout/screen_profile"
                 android:layout_width="match_parent"
                 android:layout_height="match_parent" />
         </FrameLayout>
@@ -352,6 +345,42 @@
                     android:layout_marginTop="3dp"
                     android:duplicateParentState="true"
                     android:text="@string/nav_help"
+                    android:textColor="@color/nav_item_color"
+                    android:textSize="11sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/nav_profile"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="2dp"
+                android:layout_marginEnd="2dp"
+                android:layout_weight="1"
+                android:background="@drawable/bg_nav_item"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center"
+                android:minHeight="60dp"
+                android:orientation="vertical"
+                android:paddingTop="8dp"
+                android:paddingBottom="8dp">
+
+                <ImageView
+                    android:id="@+id/nav_icon_profile"
+                    android:layout_width="24dp"
+                    android:layout_height="24dp"
+                    android:contentDescription="@string/nav_profile"
+                    android:duplicateParentState="true"
+                    android:src="@drawable/ic_profile"
+                    android:tint="@color/nav_item_color" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="3dp"
+                    android:duplicateParentState="true"
+                    android:text="@string/nav_profile"
                     android:textColor="@color/nav_item_color"
                     android:textSize="11sp"
                     android:textStyle="bold" />

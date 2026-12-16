@@ -74,6 +74,7 @@ class MainActivity : AppCompatActivity() {
     private var contentBox: LinearLayout? = null
     private val tabButtons = mutableListOf<MaterialButton>()
     private var currentTab = TAB_USERS
+    private var userQuery = ""
 
     private val authStateListener = FirebaseAuth.AuthStateListener { fa -> onAuthState(fa) }
 
@@ -511,8 +512,9 @@ class MainActivity : AppCompatActivity() {
             try {
                 val token = currentToken(false)
                 if (me == null || tab != currentTab) return@launch
+                val usersPath = if (userQuery.isBlank()) "/users" else "/users?q=" + Uri.encode(userQuery)
                 val data = when (tab) {
-                    TAB_USERS -> AdminApi.get(token, "/users")
+                    TAB_USERS -> AdminApi.get(token, usersPath)
                     TAB_PAYOUTS -> AdminApi.get(token, "/payouts?status=requested")
                     TAB_SETTINGS -> AdminApi.get(token, "/settings")
                     TAB_NETWORKS -> AdminApi.get(token, "/settings")
@@ -587,29 +589,90 @@ class MainActivity : AppCompatActivity() {
     private fun renderUsers(data: JSONObject) {
         val box = beginTab("Users")
         val users = data.optJSONArray("users") ?: JSONArray()
+
+        // Search by the 12-character Device ID the user sends to the owner.
+        val searchInput = EditText(this).apply {
+            hint = "Device ID (12 chars), name or email"
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS
+            setText(userQuery)
+            setTextColor(col(R.color.ink))
+            setHintTextColor(col(R.color.ink_3))
+            textSize = 14f
+            maxLines = 1
+            setBackgroundResource(R.drawable.bg_input)
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+        }
+        box.addView(searchInput, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dp(6) })
         box.addView(buttonRow(
-            actionButton("Refresh").apply { setOnClickListener { reloadTab() } },
-            hintText("${users.length()} user(s)")
+            actionButton("Search", primary = true).apply {
+                setOnClickListener {
+                    userQuery = searchInput.text.toString().trim()
+                    reloadTab()
+                }
+            },
+            actionButton("Clear").apply {
+                setOnClickListener {
+                    userQuery = ""
+                    reloadTab()
+                }
+            },
+            actionButton("Refresh").apply { setOnClickListener { reloadTab() } }
         ))
+        val countLine = if (userQuery.isBlank()) {
+            "${users.length()} user(s)"
+        } else {
+            "${users.length()} result(s) for \"$userQuery\""
+        }
+        box.addView(hintText(countLine))
+
         if (users.length() == 0) {
-            box.addView(bodyText("No users yet. They appear after the first sign-in in the user app."))
+            box.addView(bodyText(
+                if (userQuery.isBlank()) "No users yet. They appear after the first sign-in in the user app."
+                else "No user matches this Device ID / name / email. Check the code and try again."
+            ))
             return
         }
         for (i in 0 until users.length()) {
             val u = users.optJSONObject(i) ?: continue
+            val name = u.str("name").ifBlank { "(no name)" }
             val email = u.str("email").ifBlank { "(no email)" }
             val uid = u.str("uid")
             val deviceId = u.str("deviceId")
+            val deviceCode = u.str("deviceCode")
+            val accountCount = u.optInt("deviceAccountCount", 0)
+            val accountLimit = u.optInt("deviceAccountLimit", 2)
+            val allowLogout = u.optBoolean("allowLogout", false)
             val points = u.optLong("points", 0L)
             val taka = u.optDouble("taka", 0.0)
             val earningBlocked = u.optBoolean("earningBlocked", false)
             val card = cardView()
 
-            card.addView(titleText(email))
-            card.addView(bodyText("UID: $uid\nPoints: ${formatNumber(points)} (৳ ${String.format(Locale.US, "%.2f", taka)})\nDevice: ${if (deviceId.isBlank()) "not bound" else deviceId.take(12) + "…"}\nLast seen: ${shortTime(u.str("lastSeen"))}"))
+            card.addView(titleText(name))
+            card.addView(TextView(this).apply {
+                text = email
+                textSize = 13f
+                setTextColor(col(R.color.ink_2))
+                setPadding(0, dp(2), 0, 0)
+            })
+            val codeLine = when {
+                deviceCode.length == 12 -> formatDeviceCode(deviceCode)
+                deviceId.isNotBlank() -> "(no code yet - user must open the new app once)"
+                else -> "not bound"
+            }
+            val accountsLine = if (deviceId.isBlank()) "—" else "$accountCount/$accountLimit"
+            card.addView(bodyText(
+                "Device ID: $codeLine\n" +
+                    "Accounts on device: $accountsLine\n" +
+                    "Allow logout: ${if (allowLogout) "ON" else "OFF"}\n" +
+                    "Earning blocked: ${if (earningBlocked) "YES - " + u.str("earningBlockedReason").ifBlank { "device risk" } else "no"}\n" +
+                    "Points: ${formatNumber(points)} (৳ ${String.format(Locale.US, "%.2f", taka)})\n" +
+                    "UID: $uid\n" +
+                    "Last seen: ${shortTime(u.str("lastSeen"))}"
+            ))
 
             val flags = ArrayList<String>()
-            if (earningBlocked) flags.add("EARNING BLOCKED: " + u.str("earningBlockedReason").ifBlank { "device risk" })
             val bannedUntil = u.str("bannedUntil")
             if (bannedUntil.isNotBlank()) flags.add("VPN blocked until " + shortTime(bannedUntil))
             val holdUntil = u.str("holdUntil")
@@ -623,12 +686,49 @@ class MainActivity : AppCompatActivity() {
                 })
             }
 
+            card.addView(actionButton(if (allowLogout) "Allow logout: ON (tap to turn OFF)" else "Allow logout: OFF (tap to turn ON)").apply {
+                setOnClickListener {
+                    AlertDialog.Builder(this@MainActivity)
+                        .setTitle(if (allowLogout) "Turn logout OFF?" else "Allow logout?")
+                        .setMessage(
+                            if (allowLogout) {
+                                "$name ($email) will no longer see the logout button. The server will reject logout for this user."
+                            } else {
+                                "$name ($email) can then log out in the user app and log in again as many times as they want.\n\nDevice ID: $codeLine"
+                            }
+                        )
+                        .setPositiveButton(if (allowLogout) "Turn OFF" else "Allow") { _, _ ->
+                            runAction(
+                                if (allowLogout) "Logout OFF for this user" else "Logout ON for this user",
+                                { token ->
+                                    AdminApi.post(
+                                        token,
+                                        "/users/${Uri.encode(uid)}/allow-logout",
+                                        JSONObject().put("allow", !allowLogout)
+                                    )
+                                },
+                                { reloadTab() }
+                            )
+                        }
+                        .setNegativeButton("Cancel", null)
+                        .show()
+                }
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = dp(10) }
+            })
+
             if (deviceId.isNotBlank() || earningBlocked) {
                 card.addView(actionButton("Reset lock / earning block").apply {
                     setOnClickListener {
                         AlertDialog.Builder(this@MainActivity)
                             .setTitle("Reset device lock")
-                            .setMessage("Reset the device lock and earning block for ${email}?\n\nThat phone can bind another Google account, and this account can bind another phone. After this the user must sign in again in the user app.")
+                            .setMessage(
+                                "Reset the device lock and earning block for $name ($email)?\n\n" +
+                                    "This user leaves the phone lock, so the phone gets one free account slot (max $accountLimit per phone). " +
+                                    "Another account on the same phone keeps its slot. " +
+                                    "The user must sign in again in the user app."
+                            )
                             .setPositiveButton("Reset") { _, _ ->
                                 runAction(
                                     "Device lock and earning block reset",
@@ -641,11 +741,18 @@ class MainActivity : AppCompatActivity() {
                     }
                     layoutParams = LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
-                    ).apply { topMargin = dp(10) }
+                    ).apply { topMargin = dp(8) }
                 })
             }
             box.addView(card)
         }
+    }
+
+    /** "ABCD1234EFGH" -> "ABCD 1234 EFGH" (same grouping as the user app). */
+    private fun formatDeviceCode(code: String): String {
+        val clean = code.uppercase().filter { it.isLetterOrDigit() }
+        if (clean.length != 12) return code
+        return listOf(clean.take(4), clean.substring(4, 8), clean.substring(8, 12)).joinToString(" ")
     }
 
     /* -------------------------------- payouts -------------------------------- */

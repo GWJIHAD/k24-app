@@ -91,7 +91,7 @@ curl https://cloud-console-server-production.up.railway.app/admin/ads/settings -
      https://cloud-console-server-production.up.railway.app/postback/<networkId>?secret=<its secret>&user={aff_sub4}&txn={aff_sub5}&payout={payout}&offer={offer_id}&ip={session_ip}
      ```
      Every offer link already carries `aff_sub4=<Firebase uid>` and a fresh `aff_sub5` click id. **Check macro names in your network dashboard**; keep the meaning of `secret`, `user`, `txn`, `payout`. A postback with an unreplaced `{...}` macro, a wrong secret, a disabled network or a bad payout is rejected and never credited.
-   - **Users** shows points, device hash, last seen, earning-block flags, and **Reset device lock** (also clears an earning block from root/emulator/Play Integrity). Use it only if a genuine user is blocked by mistake.
+   - **Users** shows name, email, the 12-character Device ID, accounts on the device (e.g. `1/2`, `2/2`), Allow logout ON/OFF, points, last seen and earning-block flags. Search box finds a user by the Device ID code they send you (spaces/dashes are fine). **Allow logout** switch (default OFF) turns the user-app logout button on/off. **Reset lock** removes only that user from the phone lock (the phone gets one free slot out of 2) and clears root/emulator/Play Integrity earning blocks. Use it only if a genuine user is blocked by mistake.
    - **Pending payouts** shows email, bKash number and taka. Send the bKash money first, then press **Paid**.
 
 ## 5. Admin app gate and what it shows
@@ -99,7 +99,8 @@ curl https://cloud-console-server-production.up.railway.app/admin/ads/settings -
 - Sign in with Google. The app sends **only** its Firebase ID token to `GET /admin/ads/me`.
 - The server checks `uid == OWNER_UID` **and** custom claim `admin == true`. If either is missing, the app signs out, shows **"Not allowed"** and loads nothing.
 - Nothing in the APK decides admin. The app stores no console secret, network API key, postback secret or service account.
-- After access is confirmed: **Users** (with **Reset lock / earning block**), **Cash-outs** (pending list with **Paid**), **Settings** (bKash), **Networks** (Add network, Edit, Disable/Enable, Delete, Copy postback URL).
+- After access is confirmed: **Users** (search by 12-character Device ID / name / email; each card shows name, email, Device ID, accounts on the phone `x/2`, Allow logout state, Earning blocked, points, last seen; buttons **Allow logout ON/OFF** and **Reset lock / earning block**), **Cash-outs** (pending list with **Paid**), **Settings** (bKash), **Networks** (Add network, Edit, Disable/Enable, Delete, Copy postback URL).
+- The user app has no logout button by default. Only after **Allow logout ON** for that user, a **লগ আউট** button appears on the user app's **প্রোফাইল** tab. The server rejects `POST /api/logout` with `403 LOGOUT_NOT_ALLOWED` while the switch is OFF.
 - To revoke access: Firebase console → Authentication → owner user → Custom claims, or set `admin=false` with the Admin SDK. The next token refresh (or app restart, which forces a fresh token) is denied.
 
 ## 6. Build the APKs
@@ -146,18 +147,24 @@ apksigner verify --print-certs app-release.apk
 
 - **Play Integrity (user app):** before bind and before cash-out the app asks the server for a one-time nonce, computes `requestHash = base64url(SHA-256(nonce))`, and requests a standard integrity token from Google Play (`StandardIntegrityManager`). The server decodes the token with `playintegrity.googleapis.com/v1/com.k24.rewards:decodeIntegrityToken`, checks the package, time (10 min), request hash and consumes the nonce (5 min TTL, single use). `PLAY_RECOGNIZED` is required by default. To make this pass on real phones, enable the **Play Integrity API** in Google Cloud project `k24-consol` and distribute the user app through Google Play (internal testing is enough for testing); sideloaded debug APKs normally get `UNRECOGNIZED_VERSION`, which the strict default rejects. For local tests set `PLAY_INTEGRITY_REQUIRED=0`; you can also set `PLAY_INTEGRITY_ALLOW_SIDELOAD=1` temporarily for direct installs.
 - **Root / emulator (user app):** `DeviceRiskDetector` checks common root paths, `Build.TAGS` test-keys and emulator Build values. It never throws and never blocks the whole app. The flags go to the server on bind; the server sets a sticky `earningBlocked` flag that blocks **offers and postbacks only** (sign-in, heartbeat and cash-out of already-earned points still work). The owner can clear it with **Reset lock / earning block**.
-- **Money:** points, balances, 50/50 split, cash-outs and network keys live only on the server/Firestore with client writes denied. The app never computes a balance. 100 points = 1 taka. Minimum cash-out 50 taka. 2 hours earn / 2 hours break by server clock. One phone ↔ one Google account. Max 2 accounts per IP; a third is held 24h. VPN/datacenter IP and account blocked 24h. Postbacks are idempotent by network + txn and reject a wrong secret, placeholder macros, wrong currency or bad payout.
+- **Money:** points, balances, 50/50 split, cash-outs and network keys live only on the server/Firestore with client writes denied. The app never computes a balance. 100 points = 1 taka. Minimum cash-out 50 taka. Daily earning allowance: 6 hours per Asia/Dhaka calendar day, usable at any time (no fixed earn/break cycle); server counts active time and resets at Dhaka midnight. One phone holds at most 2 Google accounts (`device_locks/{deviceId}.uids`, a 3rd gets `409 DEVICE_LOCKED`); one account stays on one phone. Max 2 accounts per IP; a third is held 24h. VPN/datacenter IP and account blocked 24h. Postbacks are idempotent by network + txn and reject a wrong secret, placeholder macros, wrong currency or bad payout; postbacks are rejected with `daily_limit` when the day's 6 hours are used up.
+- **Device ID code:** the server creates one stable 12-character code per phone (`A-Z`, `2-9`; no `0/O/1/I/L`), stores it on `device_locks/{deviceId}` and `users/{uid}`. Every account on that phone shows the same code. The user app shows it on the **প্রোফাইল** tab with a copy button; the admin app shows it on each Users card.
+- **Logout:** no logout button in the user app by default. `users/{uid}.allowLogout` defaults to false. Only the admin app (owner claim) can flip it with `POST /admin/ads/users/:uid/allow-logout`. When ON the user can log out and sign in again any number of times; when OFF the server rejects `POST /api/logout`.
 - **Rate limits:** every `/api`, `/postback` and `/admin/ads` request is limited per IP (`/api` 240/min; nonce 20/min; bind 20/10min; cashout 15/10min; postback 180/min; admin 240/min; claim-owner 10/10min). Responses carry `Retry-After` and `code=RATE_LIMITED` on 429.
 - **Admin auth:** the web admin page uses `X-Console-Secret`; the admin Android app uses only `Authorization: Bearer <Firebase ID token>`. Owner-token access requires uid `qUZTS31AyqbpGRpiTeAKV7wVLVo1` AND claim `admin === true`. Only the web page (console secret) can call `POST /admin/ads/claim-owner`.
 - **R8:** release builds have minify and resource shrink on; both modules have `proguard-rules.pro`.
 
 ## 8. Bangla — ফোনে যা করবেন
 
-1. **ইউজার অ্যাপ:** `app-debug.apk` ফোনে ইনস্টল করুন। অ্যাপ খুলে **Google দিয়ে সাইন ইন করুন** (আপনার নিজের Google একাউন্ট)।
-2. **অ্যাডমিন অ্যাপ:** `adminapp-debug.apk` ইনস্টল করুন। **owner Gmail** দিয়ে সাইন ইন করুন।
-3. প্রথমবার "Not allowed" দেখালে: কম্পিউটারে অ্যাডমিন পেজ খুলুন → **Server** ট্যাবে URL আর secret সেভ/টেস্ট করুন → **Ads App** ট্যাবে **Set owner admin claim** চাপুন → অ্যাডমিন অ্যাপে সাইন আউট করে আবার সাইন ইন করুন।
-4. অ্যাডমিন অ্যাপে **Users**, **Cash-outs** (টাকা পাঠিয়ে **Paid** চাপুন), **Settings**, **Networks** (নতুন নেটওয়ার্ক যোগ, Edit, Disable, Delete, postback URL কপি) দেখাবে।
-5. ইউজার অ্যাপে রুট করা বা এমুলেটর ফোনে সাইন ইন করলে আয় বন্ধ হবে; দরকার হলে অ্যাডমিন অ্যাপের **Users** থেকে **Reset lock / earning block** চাপুন।
+1. **ইউজার অ্যাপ:** পুরোনো অ্যাপের উপর নতুন `app-debug.apk` ইনস্টল করুন। অ্যাপ খুলে **Google দিয়ে সাইন ইন করুন**।
+2. **অ্যাডমিন অ্যাপ:** নতুন `adminapp-debug.apk` ইনস্টল করুন। **owner Gmail** দিয়ে সাইন ইন করুন।
+3. প্রথমবার "Not allowed" দেখালে: অ্যাডমিন পেজ → **Server** ট্যাবে URL আর secret সেভ/টেস্ট → **Ads App** ট্যাবে **Set owner admin claim** চাপুন → অ্যাডমিন অ্যাপে সাইন আউট করে আবার সাইন ইন করুন।
+4. ইউজার অ্যাপে **প্রোফাইল** ট্যাবে (নিচের বাম দিকের পঞ্চম আইকন) ১২ অক্ষরের **ডিভাইস আইডি** দেখা যাবে, যেমন `ABCD 2345 EFGH`। পাশে **কোড কপি করুন** বাটন আছে। ইউজার এই কোডটি আপনাকে পাঠালে অ্যাডমিন অ্যাপের **Users** ট্যাবের সার্চ বক্সে বসিয়ে **Search** চাপুন।
+5. অ্যাডমিন অ্যাপের **Users** ট্যাবে প্রতিটি ইউজারের নাম, ইমেইল, ডিভাইস আইডি, ওই ফোনে কতটি একাউন্ট (`1/2` বা `2/2`), **Allow logout: OFF/ON**, আয় বন্ধ আছে কিনা, পয়েন্ট দেখা যাবে।
+6. **Allow logout** বাটন চাপলে ডায়ালগ আসবে → **Allow** চাপলে ওই ইউজারের প্রোফাইলে **লগ আউট** বাটন চালু হবে; আবার চাপলে বন্ধ হবে। ডিফল্ট সব ইউজারের জন্য বন্ধ।
+7. **Reset lock / earning block** চাপলে শুধু ওই ইউজার ফোনের লক থেকে বের হবে (ফোনে ১টি স্লট খালি হবে, সর্বোচ্চ ২টি)। রুট/এমুলেটরের কারণে আয় বন্ধ থাকলেও এটা আয় চালু করবে।
+8. ইউজার অ্যাপে এখন লগ আউট বাটন নেই। দিনে ৬ ঘণ্টা যেকোনো সময় আয় করা যায়; ৬ ঘণ্টা শেষ হলে কাউন্টডাউন কাল রাত ১২টা পর্যন্ত দেখাবে।
+9. সার্ভার আপডেট করতে `cloud-console-server` রিপোতে এই পরিবর্তন push করা হয়েছে; Railway আপনা-আপনি নতুন কোড চালাবে। `FIREBASE_SERVICE_ACCOUNT` আগের মতোই থাকবে। `firestore.rules` বদলায়নি, নতুন করে বসানোর দরকার নেই।
 
 ## 9. What was not tested
 
