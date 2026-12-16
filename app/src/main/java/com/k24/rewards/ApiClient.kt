@@ -35,6 +35,13 @@ data class IntegrityNonce(
     val cloudProjectNumber: Long
 )
 
+/** The Gmail already bound to this phone (server-side device lock). */
+data class DeviceWho(
+    val bound: Boolean,
+    val email: String,
+    val deviceCode: String
+)
+
 data class SessionInfo(
     val state: String,
     val remainingSeconds: Long,
@@ -91,6 +98,26 @@ object ApiClient {
         }
         val projectNumber = json.optLong("cloudProjectNumber", AppConfig.CLOUD_PROJECT_NUMBER)
         IntegrityNonce(nonce, if (projectNumber > 0L) projectNumber else AppConfig.CLOUD_PROJECT_NUMBER)
+    }
+
+    /** Called before Google sign-in. No auth token is sent. */
+    suspend fun deviceWho(androidId: String, fingerprint: DeviceFingerprint): DeviceWho = withContext(Dispatchers.IO) {
+        val body = JSONObject()
+            .put("androidId", androidId)
+            .put(
+                "fingerprint",
+                JSONObject()
+                    .put("model", fingerprint.model)
+                    .put("screen", fingerprint.screen)
+                    .put("timezone", fingerprint.timezone)
+                    .put("locale", fingerprint.locale)
+            )
+        val json = request("POST", "/api/device/who", null, null, null, body, null)
+        DeviceWho(
+            bound = json.optBoolean("bound", false),
+            email = json.str("email"),
+            deviceCode = json.str("deviceCode")
+        )
     }
 
     suspend fun bind(
@@ -188,7 +215,7 @@ object ApiClient {
     private fun request(
         method: String,
         path: String,
-        idToken: String,
+        idToken: String?,
         deviceId: String?,
         fingerprintHash: String?,
         body: JSONObject?,
@@ -205,7 +232,7 @@ object ApiClient {
             connection.readTimeout = 25000
             connection.useCaches = false
             connection.setRequestProperty("Accept", "application/json")
-            connection.setRequestProperty("Authorization", "Bearer $idToken")
+            if (!idToken.isNullOrBlank()) connection.setRequestProperty("Authorization", "Bearer $idToken")
             if (!deviceId.isNullOrBlank()) connection.setRequestProperty("X-Device-Id", deviceId)
             if (!fingerprintHash.isNullOrBlank()) {
                 connection.setRequestProperty("X-Device-Fingerprint", fingerprintHash)
@@ -305,7 +332,7 @@ object ApiClient {
         for (i in 0 until array.length()) {
             val item = array.optJSONObject(i) ?: continue
             val url = item.str("url")
-            // The app only opens https links in the system browser. Never a WebView.
+            // Only https links. They open in the app's own locked-down browser.
             if (!url.startsWith("https://", ignoreCase = true)) continue
             list.add(
                 Offer(

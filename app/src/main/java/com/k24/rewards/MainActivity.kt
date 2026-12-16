@@ -4,7 +4,6 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
-import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -23,6 +22,7 @@ import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import com.google.android.gms.auth.api.signin.GoogleSignIn
+import com.google.android.gms.auth.api.signin.GoogleSignInAccount
 import com.google.android.gms.auth.api.signin.GoogleSignInClient
 import com.google.android.gms.auth.api.signin.GoogleSignInOptions
 import com.google.android.gms.common.api.ApiException as GoogleApiException
@@ -46,6 +46,7 @@ class MainActivity : AppCompatActivity() {
 
     private lateinit var signinScreen: View
     private lateinit var signinMessage: TextView
+    private lateinit var signinBoundHint: TextView
     private lateinit var btnGoogleSignIn: View
     private lateinit var signinProgress: View
     private lateinit var mainShell: View
@@ -121,6 +122,8 @@ class MainActivity : AppCompatActivity() {
     private var remainingSec = 0L
     private var lastHeartbeatAt = 0L
     private var signOutMessage: String? = null
+    private var boundEmail: String? = null
+    private var whoLoading = false
 
     private val ticker = object : Runnable {
         override fun run() {
@@ -133,6 +136,14 @@ class MainActivity : AppCompatActivity() {
 
     private val googleLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         handleGoogleResult(result)
+    }
+
+    // When the in-app ad browser closes, refresh the balance and offers.
+    private val adBrowserLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        if (bound) {
+            refreshHeartbeat(includePayouts = true)
+            if (currentTab == TAB_EARN) loadOffers(silent = true)
+        }
     }
 
     /* -------------------------------- lifecycle ------------------------------ */
@@ -237,6 +248,7 @@ class MainActivity : AppCompatActivity() {
     private fun bindViews() {
         signinScreen = findViewById(R.id.signin_screen)
         signinMessage = findViewById(R.id.signin_message)
+        signinBoundHint = findViewById(R.id.signin_bound_hint)
         btnGoogleSignIn = findViewById(R.id.btn_google_signin)
         signinProgress = findViewById(R.id.signin_progress)
         mainShell = findViewById(R.id.main_shell)
@@ -358,11 +370,60 @@ class MainActivity : AppCompatActivity() {
             showSignInScreen(getString(R.string.signin_failed))
             return
         }
+        val expected = boundEmail
+        if (expected.isNullOrBlank()) {
+            launchGoogleChooser(client)
+            return
+        }
+        // A Gmail is already bound to this phone. Try the cached Google account
+        // first, so the same Gmail signs in again without an account chooser.
+        signingIn = true
+        showSignInScreen(null)
+        scope.launch {
+            var account: GoogleSignInAccount? = null
+            try {
+                account = client.silentSignIn().await()
+            } catch (_: Throwable) {
+            }
+            val email = account?.email.orEmpty().trim()
+            val idToken = account?.idToken
+            if (account != null && email.equals(expected, ignoreCase = true) && !idToken.isNullOrBlank()) {
+                signingIn = false
+                completeGoogleSignIn(idToken, email)
+                return@launch
+            }
+            signingIn = false
+            launchGoogleChooser(client)
+        }
+    }
+
+    private fun launchGoogleChooser(client: GoogleSignInClient) {
         showSignInScreen(null)
         try {
             googleLauncher.launch(client.signInIntent)
         } catch (t: Throwable) {
+            signingIn = false
             showSignInScreen(getString(R.string.signin_missing_play))
+        }
+    }
+
+    /** Accepts only the Gmail bound to this phone (when one is bound). */
+    private fun completeGoogleSignIn(idToken: String, email: String) {
+        val expected = boundEmail
+        if (!expected.isNullOrBlank() && !email.equals(expected, ignoreCase = true)) {
+            setSignInBusy(false)
+            showSignInScreen(getString(R.string.signin_wrong_gmail, expected))
+            return
+        }
+        setSignInBusy(true)
+        scope.launch {
+            try {
+                val credential = GoogleAuthProvider.getCredential(idToken, null)
+                auth?.signInWithCredential(credential)?.await()
+            } catch (t: Throwable) {
+                setSignInBusy(false)
+                showSignInScreen(mapSignInError(t))
+            }
         }
     }
 
@@ -371,21 +432,13 @@ class MainActivity : AppCompatActivity() {
             val account = GoogleSignIn.getSignedInAccountFromIntent(result.data)
                 .getResult(GoogleApiException::class.java)
             val idToken = account.idToken
+            val email = account.email.orEmpty().trim()
             if (idToken.isNullOrBlank()) {
                 setSignInBusy(false)
                 showSignInScreen(getString(R.string.signin_no_token))
                 return
             }
-            setSignInBusy(true)
-            scope.launch {
-                try {
-                    val credential = GoogleAuthProvider.getCredential(idToken, null)
-                    auth?.signInWithCredential(credential)?.await()
-                } catch (t: Throwable) {
-                    setSignInBusy(false)
-                    showSignInScreen(mapSignInError(t))
-                }
-            }
+            completeGoogleSignIn(idToken, email)
         } catch (e: GoogleApiException) {
             setSignInBusy(false)
             if (e.statusCode == 12501) {
@@ -416,6 +469,37 @@ class MainActivity : AppCompatActivity() {
         }
         btnGoogleSignIn.isEnabled = firebaseReady && !signingIn
         signinProgress.visibility = if (signingIn) View.VISIBLE else View.GONE
+        updateSignInHint()
+        if (firebaseReady && currentUser == null) checkBoundDevice()
+    }
+
+    /** Asks the server which Gmail is bound to this phone (device lock). */
+    private fun checkBoundDevice() {
+        if (whoLoading) return
+        val androidId = DeviceIdentity.androidId(this)
+        if (androidId.isBlank()) return
+        val fingerprint = DeviceIdentity.fingerprint(this)
+        whoLoading = true
+        scope.launch {
+            try {
+                val who = ApiClient.deviceWho(androidId, fingerprint)
+                if (who.bound && who.email.isNotBlank()) boundEmail = who.email.trim()
+                updateSignInHint()
+            } catch (_: Throwable) {
+            } finally {
+                whoLoading = false
+            }
+        }
+    }
+
+    private fun updateSignInHint() {
+        val email = boundEmail
+        if (email.isNullOrBlank()) {
+            signinBoundHint.visibility = View.GONE
+        } else {
+            signinBoundHint.text = getString(R.string.signin_bound_hint, email)
+            signinBoundHint.visibility = View.VISIBLE
+        }
     }
 
     private fun showMainShell() {
@@ -437,10 +521,8 @@ class MainActivity : AppCompatActivity() {
             if (firebaseReady) auth?.signOut()
         } catch (_: Throwable) {
         }
-        try {
-            googleClient?.signOut()
-        } catch (_: Throwable) {
-        }
+        // Keep the Google account cached (no googleClient.signOut()) so the
+        // bound Gmail can sign in again with one tap after logout.
         showSignInScreen(message)
     }
 
@@ -508,6 +590,7 @@ class MainActivity : AppCompatActivity() {
                 if (!binding) return@launch
                 deviceId = result.user.deviceId
                 fingerprintHash = DeviceIdentity.fingerprintHash(fingerprint)
+                if (result.user.email.isNotBlank()) boundEmail = result.user.email.trim()
                 userInfo = result.user
                 session = result.session
                 remainingSec = result.session.remainingSeconds
@@ -522,7 +605,7 @@ class MainActivity : AppCompatActivity() {
                 binding = false
                 failure = e.message ?: getString(R.string.generic_error)
                 when (e.code) {
-                    "DEVICE_LOCKED", "ACCOUNT_LOCKED" -> lockMessage = getString(R.string.signin_locked)
+                    "DEVICE_LOCKED", "ACCOUNT_LOCKED" -> lockMessage = e.message ?: getString(R.string.signin_locked)
                     "CLONE_DETECTED" -> lockMessage = e.message ?: getString(R.string.signin_locked)
                     "AUTH_INVALID", "AUTH_REQUIRED" -> lockMessage = e.message ?: getString(R.string.session_expired)
                     else -> showError = true
@@ -553,8 +636,8 @@ class MainActivity : AppCompatActivity() {
     private fun showBindError(message: String) {
         homeErrorText.text = message
         homeErrorCard.visibility = View.VISIBLE
-        homeTimerTitle.text = getString(R.string.home_timer_loading)
-        homeTimerNote.text = getString(R.string.home_timer_loading_note)
+        homeTimerTitle.text = getString(R.string.home_timer_connect_blocked)
+        homeTimerNote.text = message
         renderAll()
     }
 
@@ -610,6 +693,7 @@ class MainActivity : AppCompatActivity() {
             if (showError && bound) {
                 homeErrorText.text = errorText ?: getString(R.string.network_error)
                 homeErrorCard.visibility = View.VISIBLE
+                renderHome()
             }
         }
     }
@@ -725,8 +809,13 @@ class MainActivity : AppCompatActivity() {
                 homeTimerNote.text = getString(R.string.home_timer_limit_note)
             }
             else -> {
-                homeTimerTitle.text = getString(R.string.home_timer_loading)
-                homeTimerNote.text = getString(R.string.home_timer_loading_note)
+                if (homeErrorCard.visibility == View.VISIBLE && homeErrorText.text.isNotBlank()) {
+                    homeTimerTitle.text = getString(R.string.home_timer_connect_blocked)
+                    homeTimerNote.text = homeErrorText.text
+                } else {
+                    homeTimerTitle.text = getString(R.string.home_timer_loading)
+                    homeTimerNote.text = getString(R.string.home_timer_loading_note)
+                }
             }
         }
         btnHomeEarn.isEnabled = bound
@@ -1026,24 +1115,14 @@ class MainActivity : AppCompatActivity() {
             toast(getString(R.string.earn_link_unsafe))
             return
         }
-        val uri = Uri.parse(url)
-        // Always hand offers to Chrome, or the system browser as a fallback.
-        // This app has no WebView and never loads an offer inside itself.
+        // Offers open in the app's own locked-down browser (AdBrowserActivity).
+        // No Chrome or external browser is needed.
         try {
-            val chrome = Intent(Intent.ACTION_VIEW, uri)
-                .setPackage("com.android.chrome")
-                .addCategory(Intent.CATEGORY_BROWSABLE)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            startActivity(chrome)
-            return
-        } catch (_: Throwable) {
-        }
-        try {
-            val browser = Intent(Intent.ACTION_VIEW, uri)
-                .addCategory(Intent.CATEGORY_BROWSABLE)
-            startActivity(browser)
+            val intent = Intent(this, AdBrowserActivity::class.java)
+                .putExtra(AdBrowserActivity.EXTRA_URL, url)
+            adBrowserLauncher.launch(intent)
         } catch (t: Throwable) {
-            toast(getString(R.string.earn_no_browser))
+            toast(getString(R.string.generic_error))
         }
     }
 

@@ -642,7 +642,7 @@ class MainActivity : AppCompatActivity() {
             val deviceId = u.str("deviceId")
             val deviceCode = u.str("deviceCode")
             val accountCount = u.optInt("deviceAccountCount", 0)
-            val accountLimit = u.optInt("deviceAccountLimit", 2)
+            val accountLimit = u.optInt("deviceAccountLimit", 1)
             val allowLogout = u.optBoolean("allowLogout", false)
             val points = u.optLong("points", 0L)
             val taka = u.optDouble("taka", 0.0)
