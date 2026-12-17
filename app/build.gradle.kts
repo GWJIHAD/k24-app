@@ -1,7 +1,20 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
 }
+
+// Release signing: values come from k24-app/keystore.properties (gitignored)
+// or from K24_RELEASE_* environment variables.
+val keystoreProps = Properties().apply {
+    val f = rootProject.file("keystore.properties")
+    if (f.exists()) f.inputStream().use { load(it) }
+}
+val releaseStoreFile = System.getenv("K24_RELEASE_STORE_FILE") ?: keystoreProps.getProperty("storeFile") ?: "k24-signing.jks"
+val releaseStorePassword = System.getenv("K24_RELEASE_STORE_PASSWORD") ?: keystoreProps.getProperty("storePassword") ?: ""
+val releaseKeyAlias = System.getenv("K24_RELEASE_KEY_ALIAS") ?: keystoreProps.getProperty("keyAlias") ?: "k24"
+val releaseKeyPassword = System.getenv("K24_RELEASE_KEY_PASSWORD") ?: keystoreProps.getProperty("keyPassword") ?: ""
 
 // Optional: when app/google-services.json exists, the Google Services plugin
 // reads it and generates the Firebase resources. Without the file the module
@@ -18,12 +31,22 @@ android {
         applicationId = "com.k24.rewards"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 29955581
+        versionName = "2.261217.001"
+    }
+
+    signingConfigs {
+        create("release") {
+            storeFile = rootProject.file(releaseStoreFile)
+            storePassword = releaseStorePassword
+            keyAlias = releaseKeyAlias
+            keyPassword = releaseKeyPassword
+        }
     }
 
     buildTypes {
         release {
+            signingConfig = signingConfigs.getByName("release")
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")

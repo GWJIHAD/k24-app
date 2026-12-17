@@ -226,10 +226,9 @@ class MainActivity : AppCompatActivity() {
                     FirebaseApp.initializeApp(this, options)
                 }
             }
-            val webClientId = (if (hasServices) AppConfig.resourceString(this, "default_web_client_id") else "")
-                .ifBlank { AppConfig.GOOGLE_WEB_CLIENT_ID }
-            if (webClientId.isBlank() || webClientId.startsWith("PASTE_")) {
-                firebaseSetupMessage = getString(R.string.signin_setup_missing)
+            val webClientId = AppConfig.resolveWebClientId(this)
+            if (webClientId != AppConfig.EXPECTED_WEB_CLIENT_ID) {
+                firebaseSetupMessage = getString(R.string.signin_config_error)
                 return false
             }
             auth = FirebaseAuth.getInstance()

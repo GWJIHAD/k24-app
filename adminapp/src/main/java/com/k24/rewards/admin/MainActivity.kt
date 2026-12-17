@@ -144,9 +144,8 @@ class MainActivity : AppCompatActivity() {
                     FirebaseApp.initializeApp(this, options)
                 }
             }
-            val webClientId = (if (hasServices) AppConfig.resourceString(this, "default_web_client_id") else "")
-                .ifBlank { AppConfig.GOOGLE_WEB_CLIENT_ID }
-            if (webClientId.isBlank() || webClientId.startsWith("PASTE_")) {
+            val webClientId = AppConfig.resolveWebClientId(this)
+            if (webClientId != AppConfig.EXPECTED_WEB_CLIENT_ID) {
                 firebaseSetupMessage = getString(R.string.signin_setup_missing)
                 return false
             }
@@ -313,7 +312,7 @@ class MainActivity : AppCompatActivity() {
             setPadding(dp(24), dp(52), dp(24), dp(28))
         }
         box.addView(TextView(this).apply {
-            text = "k24 Admin"
+            text = getString(R.string.app_name)
             textSize = 36f
             setTypeface(typeface, android.graphics.Typeface.BOLD)
             setTextColor(col(R.color.navy))
@@ -436,7 +435,7 @@ class MainActivity : AppCompatActivity() {
             setPadding(dp(16), dp(12), dp(16), dp(4))
         }
         header.addView(TextView(this).apply {
-            text = "k24 Admin"
+            text = getString(R.string.app_name)
             textSize = 22f
             setTypeface(typeface, android.graphics.Typeface.BOLD)
             setTextColor(col(R.color.navy))

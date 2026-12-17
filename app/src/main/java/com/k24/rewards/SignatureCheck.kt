@@ -21,8 +21,10 @@ import java.util.Locale
  */
 object SignatureCheck {
 
-    // Example: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
-    private val allowedSha256 = listOf<String>()
+    // Release signing certificate (k24-signing.jks, alias k24).
+    private val allowedSha256 = listOf<String>(
+        "02272cd478fbb278b2b7f7aa2623e0b3a2a3cacd87beac0781ddd63819689944"
+    )
 
     fun isAllowed(context: Context): Boolean {
         if (allowedSha256.isEmpty()) return BuildConfig.DEBUG

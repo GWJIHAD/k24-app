@@ -6,11 +6,11 @@ Two separate Android apps for **k24-consol** (owner: Jahidul Hasan Jiyad / GWJIH
 | --- | --- | --- |
 | Module | `app` | `adminapp` (new, same repo) |
 | Package name | `com.k24.rewards` | `com.k24.rewards.admin` |
-| App label | `k24` | `k24 Admin` |
+| App label | `CS EARNING HUB` | `CSCODEX ADMIN` |
 | Purpose | Offers in the app's own browser, points, manual bKash cash-out | Owner only: users, pending cash-outs with **Paid**, settings, ad-network manager |
 | Earning UI | Yes | **No** — no offers, no balance screen, no cash-out request |
 | Admin code / admin secret | **None** | Server-side gate only; no console secret in the APK |
-| Debug APK | `app/build/outputs/apk/debug/app-debug.apk` | `adminapp/build/outputs/apk/debug/adminapp-debug.apk` |
+| Release APK (signed) | `app/build/outputs/apk/release/app-release.apk` | `adminapp/build/outputs/apk/release/adminapp-release.apk` |
 
 The user app has **no admin code path**. The admin app has **no earning code**. Both use the same Firebase project **k24-consol** and the same server: `https://cloud-console-server-production.up.railway.app`.
 
@@ -31,7 +31,7 @@ Keep the existing web app and its web config unchanged. Add **two Android apps**
 
    Both files are gitignored. Never commit them. The build uses the Google Services Gradle plugin when a file exists. Without the file, both modules still build and use the manual fallback constants in their `AppConfig.kt` (the app shows a Bangla/English setup message until Firebase values exist).
 5. Authentication → Sign-in method → **Google** → Enable → Save.
-6. Add SHA-1 fingerprints: from `k24-app` run `./gradlew signingReport`, copy the **SHA1** of the debug variant, and add it to **both** Android apps in Firebase (Project settings → Your apps → Add fingerprint). Add your release keystore SHA-1 too when you create one. Google Sign-In fails without the right SHA-1.
+6. Add SHA-1 fingerprints: the release keystore SHA-1 `AE:AA:B6:1D:34:39:65:48:4F:67:B1:15:DE:6C:69:1E:0B:82:06:BC` (keystore `k24-signing.jks`, alias `k24`) must be registered for **both** Android apps in Firebase (Project settings → Your apps → Add fingerprint). Google Sign-In fails with code 10 without the right SHA-1.
 7. The web client ID (`client_type: 3` in `oauth_client`) is the same for both apps and is read automatically from each `google-services.json` (`default_web_client_id`).
 
 If you truly cannot use `google-services.json`, fill the three `PASTE_` values in `AppConfig.kt` of each module. Do not put the web API key, console secret, OGAds key, postback secret or service account in either app.
@@ -110,41 +110,39 @@ curl https://cloud-console-server-production.up.railway.app/admin/ads/settings -
 
 You need JDK 17 and Android SDK platform 35, build-tools 35.0.0.
 
+Put the release keystore `k24-signing.jks` (alias `k24`) in `k24-app/` and create `k24-app/keystore.properties` (both are gitignored):
+
+```properties
+storeFile=k24-signing.jks
+storePassword=YOUR_STORE_PASSWORD
+keyAlias=k24
+keyPassword=YOUR_KEY_PASSWORD
+```
+
+The same values can be given as `K24_RELEASE_STORE_FILE`, `K24_RELEASE_STORE_PASSWORD`, `K24_RELEASE_KEY_ALIAS`, `K24_RELEASE_KEY_PASSWORD`. Build the signed release APKs (R8 minify + resource shrink on):
+
 ```bash
 cd k24-app
-./gradlew assembleDebug
-# user app:  app/build/outputs/apk/debug/app-debug.apk
-# admin app: adminapp/build/outputs/apk/debug/adminapp-debug.apk
-```
-
-After the first build, run `./gradlew signingReport`, add the debug SHA1 to both Firebase Android apps, then install:
-
-```bash
-adb install -r app/build/outputs/apk/debug/app-debug.apk
-adb install -r adminapp/build/outputs/apk/debug/adminapp-debug.apk
-```
-
-Release builds have **R8 minify + resource shrink** on for both modules (`assembleRelease`). They are unsigned until you add your own signing config:
-
-```bash
 ./gradlew assembleRelease
-# app/build/outputs/apk/release/app-release-unsigned.apk
-# adminapp/build/outputs/apk/release/adminapp-release-unsigned.apk
+# user app:  app/build/outputs/apk/release/app-release.apk   (versionCode 29955581)
+# admin app: adminapp/build/outputs/apk/release/adminapp-release.apk (versionCode 29955779)
 ```
+
+Check the signer certificate before publishing:
+
+```bash
+apksigner verify --print-certs app/build/outputs/apk/release/app-release.apk
+# SHA-1 must be AE:AA:B6:1D:34:39:65:48:4F:67:B1:15:DE:6C:69:1E:0B:82:06:BC
+```
+
+Install with `adb install -r app/build/outputs/apk/release/app-release.apk` (same release key = update). An app signed with a different key (for example a debug build) must be uninstalled once before the first release install.
 
 ### Signature check (re-signed APK refuses to run)
 
-Each app has `SignatureCheck.kt` (`app/.../SignatureCheck.kt`, `adminapp/.../SignatureCheck.kt`). Paste the lowercase SHA-256 (no colons) of **your** signing certificate into `allowedSha256` before shipping a release build. Find it with:
+Each app has `SignatureCheck.kt` (`app/.../SignatureCheck.kt`, `adminapp/.../SignatureCheck.kt`). `allowedSha256` holds the lowercase SHA-256 (no colons) of the release certificate `02272cd478fbb278b2b7f7aa2623e0b3a2a3cacd87beac0781ddd63819689944`.
 
-```bash
-keytool -list -v -keystore YOUR_KEYSTORE.jks -alias YOUR_ALIAS | grep -i SHA256
-# or on a signed APK:
-apksigner verify --print-certs app-release.apk
-```
-
-- While the list is empty: **debug** builds skip the check (so the debug APK runs), **release** builds refuse to run.
-- With your hash in the list: a re-signed or modified APK fails the check, shows a security message and never initializes Firebase or loads data.
-- Add both the user-app and admin-app certificate hashes if they are signed with different keys.
+- With the hash in the list: a release APK signed by another key, or a modified APK, fails the check, shows a security message and never initializes Firebase or loads data.
+- Debug builds signed with the debug key are also rejected while the list holds only the release hash. Use release builds for testing Google Sign-In.
 
 ## 7. Play Integrity, root/emulator and money security
 
@@ -161,8 +159,8 @@ apksigner verify --print-certs app-release.apk
 
 ## 8. Bangla — ফোনে যা করবেন
 
-1. **ইউজার অ্যাপ:** পুরোনো অ্যাপের উপর নতুন `app-debug.apk` ইনস্টল করুন। অ্যাপ খুলে **Google দিয়ে সাইন ইন করুন**।
-2. **অ্যাডমিন অ্যাপ:** নতুন `adminapp-debug.apk` ইনস্টল করুন। **owner Gmail** দিয়ে সাইন ইন করুন।
+1. **ইউজার অ্যাপ:** নতুন `app-release.apk` ইনস্টল করুন (নতুন লোগো ও নাম **CS EARNING HUB**)। অ্যাপ খুলে **Google দিয়ে সাইন ইন করুন**।
+2. **অ্যাডমিন অ্যাপ:** নতুন `adminapp-release.apk` ইনস্টল করুন (নতুন লোগো ও নাম **CSCODEX ADMIN**)। **owner Gmail** দিয়ে সাইন ইন করুন।
 3. প্রথমবার "Not allowed" দেখালে: অ্যাডমিন পেজ → **Server** ট্যাবে URL আর secret সেভ/টেস্ট → **Ads App** ট্যাবে **Set owner admin claim** চাপুন → অ্যাডমিন অ্যাপে সাইন আউট করে আবার সাইন ইন করুন।
 4. ইউজার অ্যাপে **প্রোফাইল** ট্যাবে (নিচের বাম দিকের পঞ্চম আইকন) ১২ অক্ষরের **ডিভাইস আইডি** দেখা যাবে, যেমন `ABCD 2345 EFGH`। পাশে **কোড কপি করুন** বাটন আছে। ইউজার এই কোডটি আপনাকে পাঠালে অ্যাডমিন অ্যাপের **Users** ট্যাবের সার্চ বক্সে বসিয়ে **Search** চাপুন।
 5. অ্যাডমিন অ্যাপের **Users** ট্যাবে প্রতিটি ইউজারের নাম, ইমেইল, ডিভাইস আইডি, ওই ফোনে কতটি একাউন্ট (`1/1`), **Allow logout: OFF/ON**, আয় বন্ধ আছে কিনা, পয়েন্ট দেখা যাবে।
@@ -177,4 +175,4 @@ apksigner verify --print-certs app-release.apk
 ## 9. What was not tested
 
 - Real Google sign-in, real silent sign-in, real Play Integrity token verification, real OGAds offer API inside the WebView, real bKash payout and real-device install were **not** run (no device in the build environment). Server logic was tested locally with integration tests against Firebase Auth + Firestore emulators with `PLAY_INTEGRITY_REQUIRED=0`.
-- Release APKs are **unsigned** and the signature hash list is empty, so release builds intentionally refuse to run until you add your certificate SHA-256 and sign them.
+- Real Google sign-in on a phone was **not** run (no device in the build environment). The release APK is signed with `k24-signing.jks` (verified SHA-1 `AE:AA:B6:1D:34:39:65:48:4F:67:B1:15:DE:6C:69:1E:0B:82:06:BC`) and carries the web client ID `417249442161-shn1n1mitcm2kfpbkhognrbpgird4r27.apps.googleusercontent.com`; Firebase project k24-consol must have that release SHA-1 added for both Android apps.

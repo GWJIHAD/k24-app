@@ -26,10 +26,14 @@ object AppConfig {
     const val FIREBASE_STORAGE_BUCKET = "k24-consol.firebasestorage.app"
     const val FIREBASE_GCM_SENDER_ID = "417249442161"
 
-    // Manual fallback values. Used only when google-services.json is absent.
-    const val FIREBASE_API_KEY = "PASTE_ANDROID_API_KEY"
-    const val FIREBASE_APP_ID = "PASTE_ANDROID_APP_ID"
-    const val GOOGLE_WEB_CLIENT_ID = "PASTE_WEB_CLIENT_ID.apps.googleusercontent.com"
+    // Public Firebase values for project k24-consol (from google-services.json).
+    // These are not secrets. They are the fallback when google-services.json
+    // is absent, and the real values are also checked against the generated
+    // resources so sign-in always uses the right OAuth web client.
+    const val FIREBASE_API_KEY = "AIzaSyAAhb2dsswe4YGQjEsaac_SVLqkh8IHThM"
+    const val FIREBASE_APP_ID = "1:417249442161:android:65577575310b7ebdd91ed0"
+    const val GOOGLE_WEB_CLIENT_ID = "417249442161-shn1n1mitcm2kfpbkhognrbpgird4r27.apps.googleusercontent.com"
+    const val EXPECTED_WEB_CLIENT_ID = "417249442161-shn1n1mitcm2kfpbkhognrbpgird4r27.apps.googleusercontent.com"
 
     val isFirebaseConfigured: Boolean
         get() = listOf(FIREBASE_API_KEY, FIREBASE_APP_ID, GOOGLE_WEB_CLIENT_ID).none { value ->
@@ -38,6 +42,13 @@ object AppConfig {
 
     fun hasGoogleServices(context: Context): Boolean {
         return resourceString(context, "google_app_id").isNotBlank()
+    }
+
+    /** Real web client ID to request an ID token for (never a PASTE_ placeholder). */
+    fun resolveWebClientId(context: Context): String {
+        val fromServices = if (hasGoogleServices(context)) resourceString(context, "default_web_client_id") else ""
+        return fromServices.ifBlank { GOOGLE_WEB_CLIENT_ID }
+            .let { if (it.startsWith("PASTE_")) GOOGLE_WEB_CLIENT_ID else it }
     }
 
     fun resourceString(context: Context, name: String): String {
