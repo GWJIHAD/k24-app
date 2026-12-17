@@ -113,7 +113,14 @@ class AdBrowserActivity : AppCompatActivity() {
             override fun onPageFinished(view: WebView?, url: String?) {
                 progress.visibility = View.GONE
                 val pageTitle = view?.title.orEmpty().trim()
-                titleView.text = pageTitle.ifBlank { getString(R.string.ad_browser_title) }
+                // The link is already https (checked on load): show the safe
+                // indicator instead of a blocking error.
+                val safe = if ((url ?: lastUrl).startsWith("https://", ignoreCase = true)) {
+                    getString(R.string.ad_browser_safe) + " · "
+                } else {
+                    ""
+                }
+                titleView.text = safe + pageTitle.ifBlank { getString(R.string.ad_browser_title) }
             }
 
             override fun onReceivedError(view: WebView?, request: WebResourceRequest?, error: WebResourceError?) {

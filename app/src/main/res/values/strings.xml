@@ -25,6 +25,7 @@
     <!-- Navigation -->
     <string name="nav_home">হোম</string>
     <string name="nav_earn">আয় করুন</string>
+    <string name="nav_smoll">Smoll Earning</string>
     <string name="nav_cashout">ক্যাশ আউট</string>
     <string name="nav_help">সাহায্য</string>
     <string name="nav_profile">প্রোফাইল</string>
@@ -70,6 +71,83 @@
     <string name="earn_link_unsafe">শুধু নিরাপদ https লিংক খোলা যাবে।</string>
     <string name="earn_no_browser">ব্রাউজার খোলা যায়নি। আবার চেষ্টা করুন।</string>
     <string name="earn_offers_error">অফার আনতে সমস্যা হয়েছে। আবার চেষ্টা করুন।</string>
+    <string name="offer_guide">কীভাবে শেষ করবেন ▾</string>
+    <string name="offer_guide_hide">কীভাবে শেষ করবেন ▴</string>
+    <string name="offer_step_format">%1$d. %2$s</string>
+
+    <!-- Pending points check (Part 1) -->
+    <string name="pending_title">অফার যাচাই হচ্ছে...</string>
+    <string name="pending_note">আপনি অফারে ফিরেছেন। সার্ভার থেকে পয়েন্ট যোগ হয়েছে কিনা দেখা হচ্ছে। পয়েন্ট না এলে প্রতি ২৫ সেকেন্ডে ১০ মিনিট পর্যন্ত যাচাই চলবে।</string>
+    <string name="pending_failed">এখনো পয়েন্ট যোগ হয়নি। অফার সম্পন্ন হলে কয়েক মিনিটে পয়েন্ট আসবে।</string>
+    <string name="pending_credited_title">পয়েন্ট যোগ হয়েছে!</string>
+    <string name="pending_credited_format">+%1$s পয়েন্ট (৳%2$s)</string>
+    <string name="pending_credited_message">পয়েন্ট যোগ হয়েছে! +%1$s পয়েন্ট (৳%2$s)\nনতুন ব্যালেন্স: %3$s পয়েন্ট (৳%4$s)</string>
+    <string name="pending_ok">ঠিক আছে</string>
+
+    <!-- Link locker (Part 2) -->
+    <string name="locker_section_title">লিংক আনলক (Link Locker)</string>
+    <string name="locker_note">নিরাপদ https লিংক পেস্ট করুন। অফার শেষ করে অথবা ১৫ সেকেন্ডের ভিডিও দেখে লিংক আনলক করুন। আনলক হলে সার্ভার একটি রিডিম কোড তৈরি করবে।</string>
+    <string name="locker_hint">https://...</string>
+    <string name="locker_safe_ok">নিরাপদ https ✓</string>
+    <string name="locker_safe_bad">লিংকটি https দিয়ে শুরু করুন (http নয়)।</string>
+    <string name="locker_button">লিংক আনলক করুন</string>
+    <string name="locker_link_required">আগে একটি https লিংক দিন।</string>
+    <string name="locker_working">লিংক সেশন তৈরি হচ্ছে…</string>
+    <string name="locker_unlocked_title">লিংক আনলক হয়েছে!</string>
+    <string name="locker_unlocked_message">লিংক: %1$s\nরিডিম কোড: %2$s</string>
+    <string name="locker_unlocked_no_code">লিংক: %1$s\nরিডিম কোড তৈরি হয়েছে (Smoll Earning ট্যাবে দেখুন)।</string>
+    <string name="locker_open_link">লিংক খুলুন</string>
+    <string name="locker_expired">সেশনের সময় শেষ হয়েছে। আবার চেষ্টা করুন।</string>
+    <string name="locker_page_title">লিংক আনলক</string>
+    <string name="locker_countdown">অবশিষ্ট সময়: %1$s</string>
+    <string name="locker_video_button">ভিডিও দেখে আনলক করুন</string>
+    <string name="locker_waiting">অফার অথবা ভিডিও শেষ করলে সার্ভার নিজে যাচাই করে লিংক আনলক করবে।</string>
+
+    <!-- Rewarded video (Part 2) -->
+    <string name="video_section_title">ভিডিও অ্যাড</string>
+    <string name="video_note">১৫ সেকেন্ডের ভিডিও। শেষ পর্যন্ত দেখলে সার্ভার পয়েন্ট যোগ করবে।</string>
+    <string name="video_note_format">%1$d সেকেন্ডের ভিডিও। শেষ পর্যন্ত দেখলে সার্ভার পয়েন্ট যোগ করবে।</string>
+    <string name="video_reward">+%1$s পয়েন্ট</string>
+    <string name="video_watch">ভিডিও দেখুন</string>
+    <string name="video_starting">ভিডিও লোড হচ্ছে…</string>
+    <string name="video_title">ভিডিও অ্যাড</string>
+    <string name="video_playing">ভিডিও চলছে — শেষ পর্যন্ত অপেক্ষা করুন। পয়েন্ট শুধু সার্ভার যোগ করবে; টাইমার নিজে পয়েন্ট দেয় না।</string>
+    <string name="video_waiting">ভিডিও শেষ হয়েছে। সার্ভার যাচাই করছে…</string>
+    <string name="video_done">পয়েন্ট যোগ হয়েছে! +%1$s পয়েন্ট (৳%2$s)</string>
+    <string name="video_done_title">পয়েন্ট যোগ হয়েছে!</string>
+    <string name="video_not_credited">পয়েন্ট এখনো যোগ হয়নি। একটু পরে আবার দেখুন।</string>
+    <string name="video_limit">আজকের ভিডিও অ্যাডের সীমা শেষ হয়েছে। কাল আবার দেখুন।</string>
+    <string name="video_close">বন্ধ করুন</string>
+    <string name="rewarded_safe_note">নিরাপদ https · ভিডিও শেষ হলে সার্ভার যাচাই করে পয়েন্ট যোগ করে।</string>
+
+    <!-- Smoll Earning + redeem codes (Part 4) -->
+    <string name="smoll_title">Smoll Earning</string>
+    <string name="smoll_subtitle">অফার সম্পন্ন হলে বা লিংক আনলক হলে সার্ভার নিজে একটি রিডিম কোড তৈরি করে। কোডটি আপনার ফোনের ডিভাইস আইডিতে বাঁধা, একবারই ব্যবহার হয় এবং অন্য ডিভাইসে চলে না। অ্যাডমিন কোডের পয়েন্ট ও মেয়াদ ঠিক করতে পারে।</string>
+    <string name="smoll_my_codes">আমার রিডিম কোড</string>
+    <string name="smoll_no_codes">এখনো কোনো রিডিম কোড নেই। অফার শেষ করলে বা লিংক আনলক করলে কোড এখানে আসবে।</string>
+    <string name="smoll_enter_title">রিডিম কোড ব্যবহার করুন</string>
+    <string name="smoll_code_hint">K24-XXXX-XXXX</string>
+    <string name="smoll_redeem_button">কোড ব্যবহার করুন</string>
+    <string name="smoll_redeeming">যাচাই হচ্ছে…</string>
+    <string name="smoll_code_empty">আগে রিডিম কোড লিখুন।</string>
+    <string name="smoll_code_ok">কোড ব্যবহার হয়েছে! +%1$s পয়েন্ট যোগ হয়েছে।</string>
+    <string name="smoll_code_row">%1$s · %2$s পয়েন্ট (৳%3$s)</string>
+    <string name="smoll_status_active">সক্রিয়</string>
+    <string name="smoll_status_redeemed">ব্যবহৃত</string>
+    <string name="smoll_status_expired">মেয়াদ শেষ</string>
+    <string name="smoll_copy">কপি</string>
+    <string name="smoll_share">শেয়ার</string>
+    <string name="smoll_copied">রিডিম কোড কপি হয়েছে।</string>
+    <string name="smoll_copy_failed">কপি করা যায়নি।</string>
+    <string name="smoll_code_new_title">রিডিম কোড তৈরি হয়েছে!</string>
+    <string name="smoll_code_new_message">%1$s\n+%2$s পয়েন্ট (৳%3$s)\nএই কোড শুধু আপনার ফোনে ও একবারই ব্যবহার করা যাবে।</string>
+    <string name="smoll_copy_code">কোড কপি করুন</string>
+    <string name="smoll_source_offer">অফার</string>
+    <string name="smoll_source_link">লিংক</string>
+    <string name="smoll_expiry">মেয়াদ: %1$s</string>
+    <string name="smoll_loading">লোড হচ্ছে…</string>
+    <string name="smoll_load_error">রিডিম কোড আনতে সমস্যা হয়েছে।</string>
+    <string name="smoll_need_bind">আগে সাইন ইন করুন।</string>
 
     <!-- Cash out -->
     <string name="cash_title">ক্যাশ আউট</string>
@@ -138,6 +216,7 @@
 
     <!-- In-app ad browser -->
     <string name="ad_browser_title">অফার</string>
+    <string name="ad_browser_safe">নিরাপদ https ✓</string>
     <string name="ad_browser_close">বন্ধ করুন</string>
     <string name="ad_browser_retry">আবার চেষ্টা করুন</string>
     <string name="ad_browser_bad_link">লিংকটি সঠিক নয়।</string>

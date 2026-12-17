@@ -188,6 +188,12 @@
                 android:layout_height="match_parent" />
 
             <include
+                android:id="@+id/screen_smoll"
+                layout="@layout/screen_smoll"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent" />
+
+            <include
                 android:id="@+id/screen_cashout"
                 layout="@layout/screen_cashout"
                 android:layout_width="match_parent"
@@ -288,6 +294,44 @@
                     android:text="@string/nav_earn"
                     android:textColor="@color/nav_item_color"
                     android:textSize="11sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/nav_smoll"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="2dp"
+                android:layout_marginEnd="2dp"
+                android:layout_weight="1"
+                android:background="@drawable/bg_nav_item"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center"
+                android:minHeight="60dp"
+                android:orientation="vertical"
+                android:paddingTop="8dp"
+                android:paddingBottom="8dp">
+
+                <ImageView
+                    android:id="@+id/nav_icon_smoll"
+                    android:layout_width="24dp"
+                    android:layout_height="24dp"
+                    android:contentDescription="@string/nav_smoll"
+                    android:duplicateParentState="true"
+                    android:src="@drawable/ic_smoll"
+                    android:tint="@color/nav_item_color" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="3dp"
+                    android:duplicateParentState="true"
+                    android:gravity="center"
+                    android:maxLines="2"
+                    android:text="@string/nav_smoll"
+                    android:textColor="@color/nav_item_color"
+                    android:textSize="9sp"
                     android:textStyle="bold" />
             </LinearLayout>
 

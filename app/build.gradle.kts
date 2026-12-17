@@ -31,8 +31,8 @@ android {
         applicationId = "com.k24.rewards"
         minSdk = 26
         targetSdk = 35
-        versionCode = 29955582
-        versionName = "2.261217.002"
+        versionCode = 29955583
+        versionName = "2.261217.003"
     }
 
     signingConfigs {

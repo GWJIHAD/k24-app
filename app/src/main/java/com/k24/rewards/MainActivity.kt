@@ -4,10 +4,13 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.text.Editable
+import android.text.TextWatcher
 import android.util.TypedValue
 import android.view.View
 import android.widget.EditText
@@ -74,6 +77,27 @@ class MainActivity : AppCompatActivity() {
     private lateinit var offersContainer: LinearLayout
     private lateinit var earnEmpty: TextView
 
+    private lateinit var pendingCard: View
+    private lateinit var pendingTitle: TextView
+    private lateinit var pendingNote: TextView
+    private lateinit var lockerLink: EditText
+    private lateinit var lockerSafe: TextView
+    private lateinit var btnLockerOpen: View
+    private lateinit var lockerProgress: View
+    private lateinit var lockerMsg: TextView
+    private lateinit var videoNote: TextView
+    private lateinit var videoPoints: TextView
+    private lateinit var btnVideoWatch: View
+    private lateinit var videoProgress: View
+    private lateinit var videoMsg: TextView
+
+    private lateinit var smollCodesContainer: LinearLayout
+    private lateinit var smollEmpty: TextView
+    private lateinit var smollCodeInput: EditText
+    private lateinit var btnRedeemCode: View
+    private lateinit var smollProgress: View
+    private lateinit var smollMsg: TextView
+
     private lateinit var cashTaka: TextView
     private lateinit var cashPoints: TextView
     private lateinit var cashBkash: EditText
@@ -125,6 +149,24 @@ class MainActivity : AppCompatActivity() {
     private var boundEmail: String? = null
     private var whoLoading = false
 
+    private var pendingPolling = false
+    private var pendingBasePoints = 0L
+    private var pendingStartedElapsed = 0L
+    private var pendingLastPollElapsed = 0L
+    private var pendingVideoPoints = 0L
+    private var pendingTimedOut = false
+    private var videoDurationSec = 15
+    private var videoRewardPoints = 0L
+    private var browserOpenedForOffer = false
+    private var lockerBusy = false
+    private var videoBusy = false
+    private var smollLoading = false
+    private var smollBusy = false
+    private var smollCodes: List<RedeemCodeInfo> = emptyList()
+    private var pendingRedeemLinkCode: String = ""
+    private var dialogShowing = false
+    private val dialogQueue = ArrayDeque<() -> Unit>()
+
     private val ticker = object : Runnable {
         override fun run() {
             onTick()
@@ -138,11 +180,47 @@ class MainActivity : AppCompatActivity() {
         handleGoogleResult(result)
     }
 
-    // When the in-app ad browser closes, refresh the balance and offers.
+    // When the in-app ad browser closes, refresh the balance and offers. If an
+    // offer was opened, start checking the server for new points (Part 1).
     private val adBrowserLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
         if (bound) {
+            if (browserOpenedForOffer) {
+                browserOpenedForOffer = false
+                startPendingCheck()
+            }
             refreshHeartbeat(includePayouts = true)
             if (currentTab == TAB_EARN) loadOffers(silent = true)
+        }
+    }
+
+    // Rewarded video finished: the server already credited (or will reject) the
+    // callback. We only refresh the balance from the server.
+    private val rewardedLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        videoBusy = false
+        renderVideo()
+        if (result.resultCode == RESULT_OK) {
+            videoMsg.text = getString(R.string.video_done_title)
+            videoMsg.visibility = View.VISIBLE
+        }
+        if (bound) {
+            refreshHeartbeat(includePayouts = true)
+            loadRedeemCodes(false)
+        }
+    }
+
+    // Link locker closed. On success the server has already unlocked the link
+    // and created the device-bound redeem code.
+    private val lockerLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        lockerBusy = false
+        renderLocker()
+        if (result.resultCode == RESULT_OK) {
+            val link = result.data?.getStringExtra(LockerActivity.EXTRA_LINK).orEmpty()
+            val code = result.data?.getStringExtra(LockerActivity.EXTRA_REDEEM_CODE).orEmpty()
+            showLockerUnlockedDialog(link, code)
+            if (bound) {
+                refreshHeartbeat(includePayouts = true)
+                loadRedeemCodes(false)
+            }
         }
     }
 
@@ -157,6 +235,7 @@ class MainActivity : AppCompatActivity() {
         }
         setContentView(R.layout.activity_main)
         bindViews()
+        handleRedeemLink(intent)
 
         firebaseReady = setupFirebase()
         if (firebaseReady) {
@@ -164,6 +243,12 @@ class MainActivity : AppCompatActivity() {
         } else {
             showSignInScreen(firebaseSetupMessage ?: getString(R.string.signin_setup_missing))
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleRedeemLink(intent)
     }
 
     override fun onStart() {
@@ -255,6 +340,7 @@ class MainActivity : AppCompatActivity() {
         screens = listOf(
             findViewById(R.id.screen_home),
             findViewById(R.id.screen_earn),
+            findViewById(R.id.screen_smoll),
             findViewById(R.id.screen_cashout),
             findViewById(R.id.screen_help),
             findViewById(R.id.screen_profile)
@@ -262,6 +348,7 @@ class MainActivity : AppCompatActivity() {
         navItems = listOf(
             findViewById(R.id.nav_home),
             findViewById(R.id.nav_earn),
+            findViewById(R.id.nav_smoll),
             findViewById(R.id.nav_cashout),
             findViewById(R.id.nav_help),
             findViewById(R.id.nav_profile)
@@ -269,6 +356,7 @@ class MainActivity : AppCompatActivity() {
         navIcons = listOf(
             findViewById(R.id.nav_icon_home),
             findViewById(R.id.nav_icon_earn),
+            findViewById(R.id.nav_icon_smoll),
             findViewById(R.id.nav_icon_cashout),
             findViewById(R.id.nav_icon_help),
             findViewById(R.id.nav_icon_profile)
@@ -294,6 +382,27 @@ class MainActivity : AppCompatActivity() {
         offersContainer = findViewById(R.id.offers_container)
         earnEmpty = findViewById(R.id.earn_empty)
 
+        pendingCard = findViewById(R.id.pending_card)
+        pendingTitle = findViewById(R.id.pending_title)
+        pendingNote = findViewById(R.id.pending_note)
+        lockerLink = findViewById(R.id.locker_link)
+        lockerSafe = findViewById(R.id.locker_safe)
+        btnLockerOpen = findViewById(R.id.btn_locker_open)
+        lockerProgress = findViewById(R.id.locker_progress)
+        lockerMsg = findViewById(R.id.locker_msg)
+        videoNote = findViewById(R.id.video_note)
+        videoPoints = findViewById(R.id.video_points)
+        btnVideoWatch = findViewById(R.id.btn_video_watch)
+        videoProgress = findViewById(R.id.video_progress)
+        videoMsg = findViewById(R.id.video_msg)
+
+        smollCodesContainer = findViewById(R.id.smoll_codes_container)
+        smollEmpty = findViewById(R.id.smoll_empty)
+        smollCodeInput = findViewById(R.id.smoll_code_input)
+        btnRedeemCode = findViewById(R.id.btn_redeem_code)
+        smollProgress = findViewById(R.id.smoll_progress)
+        smollMsg = findViewById(R.id.smoll_msg)
+
         cashTaka = findViewById(R.id.cash_taka)
         cashPoints = findViewById(R.id.cash_points)
         cashBkash = findViewById(R.id.cash_bkash)
@@ -314,9 +423,21 @@ class MainActivity : AppCompatActivity() {
 
         navItems[0].setOnClickListener { selectTab(TAB_HOME) }
         navItems[1].setOnClickListener { selectTab(TAB_EARN) }
-        navItems[2].setOnClickListener { selectTab(TAB_CASHOUT) }
-        navItems[3].setOnClickListener { selectTab(TAB_HELP) }
-        navItems[4].setOnClickListener { selectTab(TAB_PROFILE) }
+        navItems[2].setOnClickListener { selectTab(TAB_SMOLL) }
+        navItems[3].setOnClickListener { selectTab(TAB_CASHOUT) }
+        navItems[4].setOnClickListener { selectTab(TAB_HELP) }
+        navItems[5].setOnClickListener { selectTab(TAB_PROFILE) }
+
+        btnLockerOpen.setOnClickListener { startLocker() }
+        btnVideoWatch.setOnClickListener { startRewardedVideo() }
+        btnRedeemCode.setOnClickListener { submitRedeemCode() }
+        lockerLink.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+            override fun afterTextChanged(s: Editable?) {
+                updateLockerSafeIndicator()
+            }
+        })
 
         btnCopyCode.setOnClickListener { copyDeviceCode() }
         btnProfileLogout.setOnClickListener { confirmLogout() }
@@ -334,6 +455,19 @@ class MainActivity : AppCompatActivity() {
         btnCashout.setOnClickListener { submitCashout() }
 
         renderAll()
+    }
+
+    /** Opens the Smoll Earning tab with the code when a redeem link opens the app. */
+    private fun handleRedeemLink(intent: Intent?) {
+        val data: Uri = intent?.data ?: return
+        if (!data.host.equals("cscodex1.freebuff.app", ignoreCase = true)) return
+        val path = data.path.orEmpty()
+        if (!path.startsWith("/r/", ignoreCase = true)) return
+        val raw = path.substring(3).trim('/')
+        if (raw.isBlank()) return
+        pendingRedeemLinkCode = raw.uppercase()
+        smollCodeInput.setText(pendingRedeemLinkCode)
+        if (bound) selectTab(TAB_SMOLL)
     }
 
     /* --------------------------------- auth --------------------------------- */
@@ -545,6 +679,25 @@ class MainActivity : AppCompatActivity() {
         cashMsg.visibility = View.GONE
         logoutBusy = false
         profileMsg.visibility = View.GONE
+        pendingPolling = false
+        pendingTimedOut = false
+        pendingBasePoints = 0L
+        pendingVideoPoints = 0L
+        browserOpenedForOffer = false
+        lockerBusy = false
+        videoBusy = false
+        smollLoading = false
+        smollBusy = false
+        smollCodes = emptyList()
+        dialogQueue.clear()
+        dialogShowing = false
+        videoMsg.visibility = View.GONE
+        lockerMsg.visibility = View.GONE
+        smollMsg.visibility = View.GONE
+        renderPending()
+        renderLocker()
+        renderVideo()
+        renderSmoll()
     }
 
     /* ----------------------------- bind + heartbeat -------------------------- */
@@ -600,6 +753,8 @@ class MainActivity : AppCompatActivity() {
                 renderAll()
                 refreshHeartbeat(includePayouts = true)
                 loadOffers(silent = true)
+                loadRedeemCodes(false)
+                if (pendingRedeemLinkCode.isNotBlank()) selectTab(TAB_SMOLL)
             } catch (e: ApiException) {
                 binding = false
                 failure = e.message ?: getString(R.string.generic_error)
@@ -657,6 +812,7 @@ class MainActivity : AppCompatActivity() {
                 val data = ApiClient.heartbeat(token, did, fph, includePayouts)
                 if (!bound || deviceId != did) return@launch
                 val oldState = session?.state
+                val oldPoints = userInfo?.points ?: 0L
                 userInfo = data.user
                 session = data.session
                 remainingSec = data.session.remainingSeconds
@@ -677,6 +833,22 @@ class MainActivity : AppCompatActivity() {
                         loadOffers(silent = true)
                     }
                 }
+                // Part 1: offer points are checked only on the server balance.
+                if (pendingPolling && data.user.points > pendingBasePoints) {
+                    val gained = data.user.points - pendingBasePoints
+                    pendingPolling = false
+                    renderPending()
+                    showPointsCreditedDialog(gained, data.user.points)
+                    if (currentTab == TAB_EARN) loadOffers(silent = true)
+                } else if (pendingPolling) {
+                    val elapsed = SystemClock.elapsedRealtime() - pendingStartedElapsed
+                    if (elapsed >= PENDING_CHECK_MS) {
+                        pendingPolling = false
+                        pendingTimedOut = true
+                        renderPending()
+                    }
+                }
+                if (data.newCodes.isNotEmpty()) handleNewCodes(data.newCodes)
                 renderAll()
             } catch (e: ApiException) {
                 if (!handleApiError(e)) {
@@ -703,7 +875,23 @@ class MainActivity : AppCompatActivity() {
         updateTimerViews()
         val elapsed = SystemClock.elapsedRealtime() - lastHeartbeatAt
         val due = (remainingSec <= 0 && elapsed >= 5000L) || elapsed >= 15000L
-        if (due) refreshHeartbeat(false)
+        if (due) {
+            if (pendingPolling) pendingLastPollElapsed = SystemClock.elapsedRealtime()
+            refreshHeartbeat(false)
+        }
+        if (pendingPolling) {
+            val nowElapsed = SystemClock.elapsedRealtime()
+            // Check every 25 seconds for up to 10 minutes (Part 1).
+            if (nowElapsed - pendingStartedElapsed >= PENDING_CHECK_MS) {
+                pendingPolling = false
+                pendingTimedOut = true
+                renderPending()
+            } else if (!heartbeatInFlight && nowElapsed - pendingLastPollElapsed >= 25000L) {
+                pendingLastPollElapsed = nowElapsed
+                refreshHeartbeat(false)
+            }
+            renderPending()
+        }
     }
 
     private fun handleApiError(e: ApiException): Boolean {
@@ -733,6 +921,10 @@ class MainActivity : AppCompatActivity() {
                 } else {
                     renderEarn()
                 }
+            }
+            TAB_SMOLL -> {
+                renderSmoll()
+                if (bound) loadRedeemCodes(true)
             }
             TAB_CASHOUT -> {
                 renderCash()
@@ -785,6 +977,7 @@ class MainActivity : AppCompatActivity() {
     private fun renderAll() {
         renderHome()
         renderEarn()
+        renderSmoll()
         renderCash()
         renderProfile()
     }
@@ -931,6 +1124,9 @@ class MainActivity : AppCompatActivity() {
         val state = session?.state
         val earning = state == "earning"
         val limitReached = state == "limit"
+        renderPending()
+        renderLocker()
+        renderVideo()
 
         earnStateTitle.text = when {
             limitReached -> getString(R.string.earn_state_limit)
@@ -1010,7 +1206,30 @@ class MainActivity : AppCompatActivity() {
             } else {
                 pill.visibility = View.GONE
             }
-            item.findViewById<View>(R.id.offer_open).setOnClickListener { openInBrowser(offer.url) }
+            val stepsBox = item.findViewById<LinearLayout>(R.id.offer_steps_container)
+            val guideToggle = item.findViewById<TextView>(R.id.offer_guide_toggle)
+            val steps = offer.steps.ifEmpty { listOf("অফার খুলুন", "পেজে যা চায় পুরোটা পূরণ করুন", "সাবমিট শেষ করে অ্যাপে ফিরুন", "কয়েক মিনিটে পয়েন্ট যোগ হবে") }
+            stepsBox.removeAllViews()
+            steps.forEachIndexed { index, step ->
+                val row = TextView(this)
+                row.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+                row.setTextColor(ContextCompat.getColor(this, R.color.ink_2))
+                row.setBackgroundResource(R.drawable.bg_soft_row)
+                row.setPadding(dp(11), dp(9), dp(11), dp(9))
+                row.setLineSpacing(dp(2).toFloat(), 1f)
+                row.text = getString(R.string.offer_step_format, index + 1, step)
+                val lp = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+                lp.topMargin = dp(5)
+                row.layoutParams = lp
+                stepsBox.addView(row)
+            }
+            var stepsOpen = false
+            guideToggle.setOnClickListener {
+                stepsOpen = !stepsOpen
+                stepsBox.visibility = if (stepsOpen) View.VISIBLE else View.GONE
+                guideToggle.text = getString(if (stepsOpen) R.string.offer_guide_hide else R.string.offer_guide)
+            }
+            item.findViewById<View>(R.id.offer_open).setOnClickListener { openInBrowser(offer.url, forOffer = true) }
             offersContainer.addView(item)
         }
         offersSignature = signature
@@ -1109,7 +1328,7 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun openInBrowser(url: String) {
+    private fun openInBrowser(url: String, forOffer: Boolean = false) {
         if (!url.startsWith("https://", ignoreCase = true)) {
             toast(getString(R.string.earn_link_unsafe))
             return
@@ -1117,11 +1336,433 @@ class MainActivity : AppCompatActivity() {
         // Offers open in the app's own locked-down browser (AdBrowserActivity).
         // No Chrome or external browser is needed.
         try {
+            browserOpenedForOffer = forOffer
             val intent = Intent(this, AdBrowserActivity::class.java)
                 .putExtra(AdBrowserActivity.EXTRA_URL, url)
             adBrowserLauncher.launch(intent)
         } catch (t: Throwable) {
+            browserOpenedForOffer = false
             toast(getString(R.string.generic_error))
+        }
+    }
+
+    /* ---------------- offer guide, pending check, locker, video ---------------- */
+
+    private fun startPendingCheck() {
+        pendingBasePoints = userInfo?.points ?: 0L
+        pendingPolling = true
+        pendingTimedOut = false
+        pendingVideoPoints = 0L
+        pendingStartedElapsed = SystemClock.elapsedRealtime()
+        pendingLastPollElapsed = pendingStartedElapsed
+        renderPending()
+    }
+
+    private fun renderPending() {
+        if (!::pendingCard.isInitialized) return
+        if (pendingPolling) {
+            pendingCard.visibility = View.VISIBLE
+            pendingTitle.text = getString(R.string.pending_title)
+            pendingNote.text = getString(R.string.pending_note)
+        } else if (pendingTimedOut) {
+            pendingCard.visibility = View.VISIBLE
+            pendingTitle.text = getString(R.string.pending_title)
+            pendingNote.text = getString(R.string.pending_failed)
+        } else {
+            pendingCard.visibility = View.GONE
+        }
+    }
+
+    private fun showPointsCreditedDialog(gained: Long, newPoints: Long) {
+        pendingTimedOut = false
+        val msg = getString(
+            R.string.pending_credited_message,
+            bn(formatPoints(gained)),
+            bn(String.format("%.2f", gained / 100.0)),
+            bn(formatPoints(newPoints)),
+            bn(String.format("%.2f", newPoints / 100.0))
+        )
+        enqueueDialog(getString(R.string.pending_credited_title), msg, getString(R.string.pending_ok)) {}
+    }
+
+    private fun updateLockerSafeIndicator() {
+        if (!::lockerSafe.isInitialized) return
+        val text = lockerLink.text.toString().trim()
+        val isHttps = text.startsWith("https://", ignoreCase = true) && text.length > 8
+        when {
+            text.isEmpty() -> {
+                lockerSafe.visibility = View.GONE
+            }
+            isHttps -> {
+                lockerSafe.text = getString(R.string.locker_safe_ok)
+                lockerSafe.setTextColor(ContextCompat.getColor(this, R.color.success))
+                lockerSafe.visibility = View.VISIBLE
+            }
+            else -> {
+                lockerSafe.text = getString(R.string.locker_safe_bad)
+                lockerSafe.setTextColor(ContextCompat.getColor(this, R.color.navy))
+                lockerSafe.visibility = View.VISIBLE
+            }
+        }
+        btnLockerOpen.isEnabled = bound && !lockerBusy && isHttps
+    }
+
+    private fun renderLocker() {
+        if (!::btnLockerOpen.isInitialized) return
+        lockerProgress.visibility = if (lockerBusy) View.VISIBLE else View.GONE
+        updateLockerSafeIndicator()
+    }
+
+    private fun startLocker() {
+        if (!bound) {
+            toast(getString(R.string.smoll_need_bind))
+            return
+        }
+        if (lockerBusy) return
+        val link = lockerLink.text.toString().trim()
+        if (!link.startsWith("https://", ignoreCase = true)) {
+            lockerMsg.text = getString(R.string.locker_safe_bad)
+            lockerMsg.visibility = View.VISIBLE
+            return
+        }
+        val user = currentUser ?: return
+        val did = deviceId
+        val fph = fingerprintHash
+        lockerBusy = true
+        lockerMsg.text = getString(R.string.locker_working)
+        lockerMsg.visibility = View.VISIBLE
+        renderLocker()
+        scope.launch {
+            var errorText: String? = null
+            try {
+                val token = user.getIdToken(false).await().token
+                    ?: throw ApiException("AUTH_INVALID", getString(R.string.session_expired), 401)
+                val start = ApiClient.lockerStart(token, did, fph, link)
+                lockerBusy = false
+                renderLocker()
+                val intent = Intent(this@MainActivity, LockerActivity::class.java)
+                    .putExtra(LockerActivity.EXTRA_ID_TOKEN, token)
+                    .putExtra(LockerActivity.EXTRA_DEVICE_ID, did)
+                    .putExtra(LockerActivity.EXTRA_FPH, fph)
+                    .putExtra(LockerActivity.EXTRA_SID, start.sessionId)
+                    .putExtra(LockerActivity.EXTRA_TOKEN, start.token)
+                    .putExtra(LockerActivity.EXTRA_PAGE_URL, start.pageUrl)
+                    .putExtra(LockerActivity.EXTRA_LINK, start.link)
+                    .putExtra(LockerActivity.EXTRA_EXPIRES_IN, start.expiresInSec)
+                lockerLauncher.launch(intent)
+            } catch (e: ApiException) {
+                if (!handleApiError(e)) errorText = e.message ?: getString(R.string.generic_error)
+            } catch (t: Throwable) {
+                errorText = getString(R.string.network_error)
+            }
+            if (errorText != null) {
+                lockerBusy = false
+                lockerMsg.text = errorText
+                lockerMsg.visibility = View.VISIBLE
+                renderLocker()
+            }
+        }
+    }
+
+    private fun showLockerUnlockedDialog(link: String, code: String) {
+        val message = if (code.isNotBlank()) {
+            getString(R.string.locker_unlocked_message, link, code)
+        } else {
+            getString(R.string.locker_unlocked_no_code, link)
+        }
+        enqueueDialog(getString(R.string.locker_unlocked_title), message, getString(R.string.locker_open_link)) {
+            if (link.startsWith("https://", ignoreCase = true)) openInBrowser(link, forOffer = false)
+        }
+    }
+
+    private fun renderVideo() {
+        if (!::videoNote.isInitialized) return
+        videoNote.text = getString(R.string.video_note_format, videoDurationSec)
+        if (videoRewardPoints > 0L) {
+            videoPoints.text = getString(R.string.video_reward, bn(formatPoints(videoRewardPoints)))
+            videoPoints.visibility = View.VISIBLE
+        } else {
+            videoPoints.visibility = View.GONE
+        }
+        btnVideoWatch.isEnabled = bound && !videoBusy && session?.state != "limit"
+        videoProgress.visibility = if (videoBusy) View.VISIBLE else View.GONE
+        (btnVideoWatch as? TextView)?.text = if (videoBusy) getString(R.string.video_starting) else getString(R.string.video_watch)
+    }
+
+    private fun startRewardedVideo() {
+        if (!bound) {
+            toast(getString(R.string.smoll_need_bind))
+            return
+        }
+        if (videoBusy) return
+        val user = currentUser ?: return
+        val did = deviceId
+        val fph = fingerprintHash
+        videoBusy = true
+        videoMsg.visibility = View.GONE
+        renderVideo()
+        scope.launch {
+            var errorText: String? = null
+            try {
+                val token = user.getIdToken(false).await().token
+                    ?: throw ApiException("AUTH_INVALID", getString(R.string.session_expired), 401)
+                val start = ApiClient.rewardedStart(token, did, fph, null)
+                videoDurationSec = start.durationSec
+                videoRewardPoints = start.points
+                videoBusy = false
+                videoMsg.text = start.note
+                videoMsg.visibility = View.VISIBLE
+                renderVideo()
+                val intent = Intent(this@MainActivity, RewardedAdActivity::class.java)
+                    .putExtra(RewardedAdActivity.EXTRA_ID_TOKEN, token)
+                    .putExtra(RewardedAdActivity.EXTRA_DEVICE_ID, did)
+                    .putExtra(RewardedAdActivity.EXTRA_FPH, fph)
+                    .putExtra(RewardedAdActivity.EXTRA_SID, start.sessionId)
+                    .putExtra(RewardedAdActivity.EXTRA_PAGE_URL, start.pageUrl)
+                    .putExtra(RewardedAdActivity.EXTRA_DURATION, start.durationSec)
+                    .putExtra(RewardedAdActivity.EXTRA_POINTS, start.points)
+                rewardedLauncher.launch(intent)
+            } catch (e: ApiException) {
+                if (!handleApiError(e)) {
+                    errorText = if (e.code == "REWARD_LIMIT") getString(R.string.video_limit) else (e.message ?: getString(R.string.generic_error))
+                }
+            } catch (t: Throwable) {
+                errorText = getString(R.string.network_error)
+            }
+            if (errorText != null) {
+                videoBusy = false
+                videoMsg.text = errorText
+                videoMsg.visibility = View.VISIBLE
+                renderVideo()
+            }
+        }
+    }
+
+    /* ------------------------------ Smoll Earning ---------------------------- */
+
+    private fun enqueueDialog(title: String?, message: String, positive: String, onPositive: () -> Unit) {
+        dialogQueue.addLast {
+            val builder = AlertDialog.Builder(this)
+            if (title != null) builder.setTitle(title)
+            builder.setMessage(message)
+            builder.setPositiveButton(positive) { _, _ -> onPositive() }
+            val dialog = builder.create()
+            dialog.setOnDismissListener {
+                dialogShowing = false
+                nextQueuedDialog()
+            }
+            dialog.show()
+        }
+        if (!dialogShowing) nextQueuedDialog()
+    }
+
+    private fun nextQueuedDialog() {
+        val next = dialogQueue.removeFirstOrNull()
+        if (next == null) {
+            dialogShowing = false
+            return
+        }
+        dialogShowing = true
+        next()
+    }
+
+    private fun handleNewCodes(codes: List<RedeemCodeInfo>) {
+        for (c in codes.take(2)) {
+            if (c.code.isBlank()) continue
+            val msg = getString(
+                R.string.smoll_code_new_message,
+                c.code,
+                bn(formatPoints(c.points)),
+                bn(formatPoints(c.taka))
+            )
+            enqueueDialog(getString(R.string.smoll_code_new_title), msg, getString(R.string.smoll_copy_code)) {
+                copyToClipboard("redeem_code", c.code)
+                toast(getString(R.string.smoll_copied))
+            }
+        }
+        loadRedeemCodes(false)
+    }
+
+    private fun loadRedeemCodes(showError: Boolean) {
+        if (!bound || smollLoading) return
+        val user = currentUser ?: return
+        val did = deviceId
+        val fph = fingerprintHash
+        smollLoading = true
+        scope.launch {
+            var errorText: String? = null
+            try {
+                val token = user.getIdToken(false).await().token
+                    ?: throw ApiException("AUTH_INVALID", getString(R.string.session_expired), 401)
+                val list = ApiClient.redeemMy(token, did, fph)
+                if (bound && deviceId == did) {
+                    smollCodes = list
+                    renderSmoll()
+                }
+            } catch (e: ApiException) {
+                if (!handleApiError(e)) errorText = e.message ?: getString(R.string.smoll_load_error)
+            } catch (t: Throwable) {
+                errorText = getString(R.string.network_error)
+            } finally {
+                smollLoading = false
+            }
+            if (showError && errorText != null && bound) {
+                smollMsg.text = errorText
+                smollMsg.visibility = View.VISIBLE
+            }
+        }
+    }
+
+    private fun renderSmoll() {
+        if (!::smollCodesContainer.isInitialized) return
+        smollProgress.visibility = if (smollBusy) View.VISIBLE else View.GONE
+        btnRedeemCode.isEnabled = bound && !smollBusy
+        (btnRedeemCode as? TextView)?.text = if (smollBusy) getString(R.string.smoll_redeeming) else getString(R.string.smoll_redeem_button)
+        smollCodesContainer.removeAllViews()
+        if (smollCodes.isEmpty()) {
+            smollEmpty.visibility = View.VISIBLE
+            smollEmpty.text = getString(R.string.smoll_no_codes)
+            return
+        }
+        smollEmpty.visibility = View.GONE
+        for (c in smollCodes.take(30)) {
+            val card = LinearLayout(this)
+            card.orientation = LinearLayout.VERTICAL
+            card.setBackgroundResource(R.drawable.bg_card)
+            card.setPadding(dp(14), dp(12), dp(14), dp(12))
+            val lp = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+            lp.topMargin = dp(10)
+            card.layoutParams = lp
+
+            val codeView = TextView(this)
+            codeView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 17f)
+            codeView.setTextColor(ContextCompat.getColor(this, R.color.navy))
+            codeView.setTypeface(codeView.typeface, android.graphics.Typeface.BOLD)
+            codeView.text = c.code
+            card.addView(codeView)
+
+            val statusLabel = when (c.status) {
+                "redeemed" -> getString(R.string.smoll_status_redeemed)
+                "expired" -> getString(R.string.smoll_status_expired)
+                else -> getString(R.string.smoll_status_active)
+            }
+            val sourceLabel = if (c.source == "link") getString(R.string.smoll_source_link) else getString(R.string.smoll_source_offer)
+            val info = TextView(this)
+            info.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+            info.setTextColor(ContextCompat.getColor(this, R.color.ink_2))
+            info.setPadding(0, dp(4), 0, 0)
+            var line = getString(R.string.smoll_code_row, sourceLabel, bn(formatPoints(c.points)), bn(formatPoints(c.taka))) + " · " + statusLabel
+            if (c.status == "active" && c.expiresAt.length >= 10) {
+                line += "\n" + getString(R.string.smoll_expiry, bn(c.expiresAt.take(10).replace("-", "/")))
+            }
+            info.text = line
+            card.addView(info)
+
+            if (c.status == "active") {
+                val actions = LinearLayout(this)
+                actions.orientation = LinearLayout.HORIZONTAL
+                actions.setPadding(0, dp(8), 0, 0)
+                val copyBtn = TextView(this)
+                copyBtn.text = getString(R.string.smoll_copy)
+                copyBtn.setTextColor(ContextCompat.getColor(this, R.color.navy))
+                copyBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+                copyBtn.setTypeface(copyBtn.typeface, android.graphics.Typeface.BOLD)
+                copyBtn.setBackgroundResource(R.drawable.bg_button_outline)
+                copyBtn.setPadding(dp(14), dp(8), dp(14), dp(8))
+                copyBtn.setOnClickListener {
+                    copyToClipboard("redeem_code", c.code)
+                    toast(getString(R.string.smoll_copied))
+                }
+                actions.addView(copyBtn)
+                val shareBtn = TextView(this)
+                shareBtn.text = getString(R.string.smoll_share)
+                shareBtn.setTextColor(ContextCompat.getColor(this, R.color.white))
+                shareBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+                shareBtn.setTypeface(shareBtn.typeface, android.graphics.Typeface.BOLD)
+                shareBtn.setBackgroundResource(R.drawable.bg_button_navy)
+                shareBtn.setPadding(dp(14), dp(8), dp(14), dp(8))
+                val slp = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+                slp.leftMargin = dp(8)
+                shareBtn.layoutParams = slp
+                shareBtn.setOnClickListener { shareCode(c) }
+                actions.addView(shareBtn)
+                card.addView(actions)
+            }
+            smollCodesContainer.addView(card)
+        }
+    }
+
+    private fun submitRedeemCode() {
+        if (!bound) {
+            smollMsg.text = getString(R.string.smoll_need_bind)
+            smollMsg.visibility = View.VISIBLE
+            return
+        }
+        if (smollBusy) return
+        val raw = smollCodeInput.text.toString().trim()
+        if (raw.isBlank()) {
+            smollMsg.text = getString(R.string.smoll_code_empty)
+            smollMsg.visibility = View.VISIBLE
+            return
+        }
+        val user = currentUser ?: return
+        val did = deviceId
+        val fph = fingerprintHash
+        smollBusy = true
+        smollMsg.visibility = View.GONE
+        renderSmoll()
+        scope.launch {
+            var errorText: String? = null
+            var success: RedeemClaimResult? = null
+            try {
+                val token = user.getIdToken(false).await().token
+                    ?: throw ApiException("AUTH_INVALID", getString(R.string.session_expired), 401)
+                success = ApiClient.redeemClaim(token, did, fph, raw)
+            } catch (e: ApiException) {
+                if (!handleApiError(e)) errorText = e.message ?: getString(R.string.generic_error)
+            } catch (t: Throwable) {
+                errorText = getString(R.string.network_error)
+            }
+            smollBusy = false
+            val ok = success
+            if (ok != null && bound && deviceId == did) {
+                val old = userInfo
+                if (old != null) userInfo = old.copy(points = ok.userPoints)
+                smollCodeInput.setText("")
+                smollMsg.text = ok.message.ifBlank { getString(R.string.smoll_code_ok, bn(formatPoints(ok.points))) }
+                smollMsg.visibility = View.VISIBLE
+                renderAll()
+                refreshHeartbeat(includePayouts = true)
+                loadRedeemCodes(false)
+            } else if (errorText != null) {
+                smollMsg.text = errorText
+                smollMsg.visibility = View.VISIBLE
+            }
+            renderSmoll()
+        }
+    }
+
+    private fun copyToClipboard(label: String, text: String) {
+        try {
+            val manager = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+            manager.setPrimaryClip(ClipData.newPlainText(label, text))
+        } catch (_: Throwable) {
+            toast(getString(R.string.smoll_copy_failed))
+        }
+    }
+
+    private fun shareCode(c: RedeemCodeInfo) {
+        val shareUrl = c.shareUrl.ifBlank { "https://cscodex1.freebuff.app/r/" + c.code }
+        val text = c.code + "\n" + getString(R.string.smoll_code_new_title) + "\n" + shareUrl
+        try {
+            val send = Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(Intent.EXTRA_TEXT, text)
+            }
+            startActivity(Intent.createChooser(send, getString(R.string.smoll_share)))
+        } catch (_: Throwable) {
+            copyToClipboard("redeem_code", text)
+            toast(getString(R.string.smoll_copied))
         }
     }
 
@@ -1263,8 +1904,10 @@ class MainActivity : AppCompatActivity() {
     companion object {
         private const val TAB_HOME = 0
         private const val TAB_EARN = 1
-        private const val TAB_CASHOUT = 2
-        private const val TAB_HELP = 3
-        private const val TAB_PROFILE = 4
+        private const val TAB_SMOLL = 2
+        private const val TAB_CASHOUT = 3
+        private const val TAB_HELP = 4
+        private const val TAB_PROFILE = 5
+        private const val PENDING_CHECK_MS = 10 * 60 * 1000L // 10 minutes
     }
 }

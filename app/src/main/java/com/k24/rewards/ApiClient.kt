@@ -63,7 +63,61 @@ data class Offer(
     val description: String,
     val network: String,
     val url: String,
-    val estPoints: Long
+    val estPoints: Long,
+    val steps: List<String> = emptyList()
+)
+
+data class RedeemCodeInfo(
+    val code: String,
+    val points: Long,
+    val taka: Long,
+    val status: String,
+    val source: String,
+    val createdAt: String,
+    val expiresAt: String,
+    val shareUrl: String
+)
+
+data class RewardedStart(
+    val sessionId: String,
+    val token: String,
+    val durationSec: Int,
+    val points: Long,
+    val pageUrl: String,
+    val note: String
+)
+
+data class RewardedStatus(
+    val status: String,
+    val points: Long,
+    val userPoints: Long,
+    val taka: Long,
+    val redeemCode: String
+)
+
+data class LockerStart(
+    val sessionId: String,
+    val token: String,
+    val link: String,
+    val pageUrl: String,
+    val expiresInSec: Long,
+    val rewardPoints: Long,
+    val rewardSeconds: Int,
+    val note: String
+)
+
+data class LockerStatus(
+    val status: String,
+    val link: String,
+    val redeemCode: String,
+    val userPoints: Long
+)
+
+data class RedeemClaimResult(
+    val points: Long,
+    val taka: Long,
+    val userPoints: Long,
+    val message: String
 )
 
 data class BindResult(val user: UserInfo, val session: SessionInfo)
@@ -71,7 +125,8 @@ data class BindResult(val user: UserInfo, val session: SessionInfo)
 data class HeartbeatResult(
     val user: UserInfo,
     val session: SessionInfo,
-    val payouts: List<PayoutInfo>
+    val payouts: List<PayoutInfo>,
+    val newCodes: List<RedeemCodeInfo> = emptyList()
 )
 
 data class OffersResult(
@@ -168,7 +223,8 @@ object ApiClient {
         HeartbeatResult(
             user = parseUser(json.optJSONObject("user")),
             session = parseSession(json.optJSONObject("session")),
-            payouts = parsePayouts(json.optJSONArray("payouts"))
+            payouts = parsePayouts(json.optJSONArray("payouts")),
+            newCodes = parseRedeemCodes(json.optJSONArray("codes"))
         )
     }
 
@@ -208,6 +264,109 @@ object ApiClient {
     suspend fun logout(idToken: String): String = withContext(Dispatchers.IO) {
         val json = request("POST", "/api/logout", idToken, null, null, JSONObject(), null)
         json.str("message")
+    }
+
+    /* --------------------- rewarded video / link locker ---------------------- */
+
+    suspend fun rewardedStart(
+        idToken: String,
+        deviceId: String,
+        fingerprintHash: String,
+        lockerSessionId: String?
+    ): RewardedStart = withContext(Dispatchers.IO) {
+        val body = JSONObject()
+        if (!lockerSessionId.isNullOrBlank()) body.put("lockerSessionId", lockerSessionId)
+        val json = request("POST", "/api/rewarded/start", idToken, deviceId, fingerprintHash, body, null)
+        RewardedStart(
+            sessionId = json.str("sessionId"),
+            token = json.str("token"),
+            durationSec = json.optInt("durationSec", 15),
+            points = json.optLong("points", 0L),
+            pageUrl = json.str("pageUrl"),
+            note = json.str("note")
+        )
+    }
+
+    suspend fun rewardedStatus(
+        idToken: String,
+        deviceId: String,
+        fingerprintHash: String,
+        sessionId: String
+    ): RewardedStatus = withContext(Dispatchers.IO) {
+        val path = "/api/rewarded/status?sid=" + android.net.Uri.encode(sessionId)
+        val json = request("GET", path, idToken, deviceId, fingerprintHash, null, null)
+        RewardedStatus(
+            status = json.str("status"),
+            points = json.optLong("points", 0L),
+            userPoints = json.optLong("userPoints", 0L),
+            taka = json.optLong("taka", 0L),
+            redeemCode = json.str("redeemCode")
+        )
+    }
+
+    suspend fun lockerStart(
+        idToken: String,
+        deviceId: String,
+        fingerprintHash: String,
+        link: String
+    ): LockerStart = withContext(Dispatchers.IO) {
+        val body = JSONObject().put("link", link)
+        val json = request("POST", "/api/locker/start", idToken, deviceId, fingerprintHash, body, null)
+        LockerStart(
+            sessionId = json.str("sessionId"),
+            token = json.str("token"),
+            link = json.str("link"),
+            pageUrl = json.str("pageUrl"),
+            expiresInSec = json.optLong("expiresInSec", 1800L),
+            rewardPoints = json.optLong("rewardPoints", 0L),
+            rewardSeconds = json.optInt("rewardSeconds", 15),
+            note = json.str("message")
+        )
+    }
+
+    suspend fun lockerStatus(
+        idToken: String,
+        deviceId: String,
+        fingerprintHash: String,
+        sessionId: String,
+        token: String
+    ): LockerStatus = withContext(Dispatchers.IO) {
+        val path = "/api/locker/status?sid=" + android.net.Uri.encode(sessionId) +
+            "&token=" + android.net.Uri.encode(token)
+        val json = request("GET", path, idToken, deviceId, fingerprintHash, null, null)
+        LockerStatus(
+            status = json.str("status"),
+            link = json.str("link"),
+            redeemCode = json.str("redeemCode"),
+            userPoints = json.optLong("userPoints", 0L)
+        )
+    }
+
+    /* ------------------------------ redeem codes ----------------------------- */
+
+    suspend fun redeemMy(
+        idToken: String,
+        deviceId: String,
+        fingerprintHash: String
+    ): List<RedeemCodeInfo> = withContext(Dispatchers.IO) {
+        val json = request("GET", "/api/redeem/my", idToken, deviceId, fingerprintHash, null, null)
+        parseRedeemCodes(json.optJSONArray("codes"))
+    }
+
+    suspend fun redeemClaim(
+        idToken: String,
+        deviceId: String,
+        fingerprintHash: String,
+        code: String
+    ): RedeemClaimResult = withContext(Dispatchers.IO) {
+        val body = JSONObject().put("code", code)
+        val json = request("POST", "/api/redeem/claim", idToken, deviceId, fingerprintHash, body, null)
+        RedeemClaimResult(
+            points = json.optLong("points", 0L),
+            taka = json.optLong("taka", 0L),
+            userPoints = json.optLong("userPoints", 0L),
+            message = json.str("message")
+        )
     }
 
     /* ------------------------------ HTTP and JSON ----------------------------- */
@@ -334,6 +493,14 @@ object ApiClient {
             val url = item.str("url")
             // Only https links. They open in the app's own locked-down browser.
             if (!url.startsWith("https://", ignoreCase = true)) continue
+            val steps = ArrayList<String>()
+            val stepsArray = item.optJSONArray("steps")
+            if (stepsArray != null) {
+                for (j in 0 until stepsArray.length()) {
+                    val s = stepsArray.optString(j, "").trim()
+                    if (s.isNotEmpty()) steps.add(s)
+                }
+            }
             list.add(
                 Offer(
                     id = item.str("id"),
@@ -341,7 +508,29 @@ object ApiClient {
                     description = item.str("description"),
                     network = item.str("network"),
                     url = url,
-                    estPoints = item.optLong("estPoints", 0L)
+                    estPoints = item.optLong("estPoints", 0L),
+                    steps = steps
+                )
+            )
+        }
+        return list
+    }
+
+    private fun parseRedeemCodes(array: JSONArray?): List<RedeemCodeInfo> {
+        if (array == null) return emptyList()
+        val list = ArrayList<RedeemCodeInfo>()
+        for (i in 0 until array.length()) {
+            val item = array.optJSONObject(i) ?: continue
+            list.add(
+                RedeemCodeInfo(
+                    code = item.str("code"),
+                    points = item.optLong("points", 0L),
+                    taka = item.optLong("taka", 0L),
+                    status = item.str("status"),
+                    source = item.str("source"),
+                    createdAt = item.str("createdAt"),
+                    expiresAt = item.str("expiresAt"),
+                    shareUrl = item.str("shareUrl")
                 )
             )
         }

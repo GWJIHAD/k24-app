@@ -22,7 +22,33 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <!-- Shareable redeem link: https://cscodex1.freebuff.app/r/<code> opens the app. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data
+                    android:host="cscodex1.freebuff.app"
+                    android:pathPrefix="/r/"
+                    android:scheme="https" />
+            </intent-filter>
         </activity>
+
+        <!-- Rewarded video ads: WebView with visible countdown. Points come only from the server callback. -->
+        <activity
+            android:name=".RewardedAdActivity"
+            android:configChanges="orientation|screenSize|keyboardHidden"
+            android:exported="false"
+            android:label="@string/video_title"
+            android:screenOrientation="portrait" />
+
+        <!-- Link locker: CPAGrip locker + rewarded video unlock option. -->
+        <activity
+            android:name=".LockerActivity"
+            android:configChanges="orientation|screenSize|keyboardHidden"
+            android:exported="false"
+            android:label="@string/locker_page_title"
+            android:screenOrientation="portrait" />
 
         <!-- In-app ad browser: the only WebView, user app only, not exported. -->
         <activity

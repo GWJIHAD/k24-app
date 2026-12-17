@@ -124,7 +124,7 @@ The same values can be given as `K24_RELEASE_STORE_FILE`, `K24_RELEASE_STORE_PAS
 ```bash
 cd k24-app
 ./gradlew assembleRelease
-# user app:  app/build/outputs/apk/release/app-release.apk   (versionCode 29955582)
+# user app:  app/build/outputs/apk/release/app-release.apk   (versionCode 29955583)
 # admin app: adminapp/build/outputs/apk/release/adminapp-release.apk (versionCode 29955780)
 ```
 
@@ -176,3 +176,18 @@ Each app has `SignatureCheck.kt` (`app/.../SignatureCheck.kt`, `adminapp/.../Sig
 
 - Real Google sign-in, real silent sign-in, real Play Integrity token verification, real OGAds offer API inside the WebView, real bKash payout and real-device install were **not** run (no device in the build environment). Server logic was tested locally with integration tests against Firebase Auth + Firestore emulators with `PLAY_INTEGRITY_REQUIRED=0`.
 - Real Google sign-in on a phone was **not** run (no device in the build environment). The release APK is signed with `k24-signing.jks` (verified SHA-1 `AE:AA:B6:1D:34:39:65:48:4F:67:B1:15:DE:6C:69:1E:0B:82:06:BC`) and carries the web client ID `417249442161-shn1n1mitcm2kfpbkhognrbpgird4r27.apps.googleusercontent.com`; Firebase project k24-consol must have that release SHA-1 added for both Android apps.
+
+---
+
+## v3 additions (versionCode 29955583 / versionName 2.261217.003, user app only)
+
+The admin app (CSCODEX ADMIN) is unchanged. The user app (CS EARNING HUB) added:
+
+- **Offer guide (Part 1):** each offer card has a tappable **কীভাবে শেষ করবেন** section with numbered Bangla steps (`steps` from `/api/offers`, plus defaults). When the user returns from an offer, the app checks the server balance (immediately, then every ~25 s for up to 10 minutes). If points increased it shows **পয়েন্ট যোগ হয়েছে! +X পয়েন্ট (৳Y)** with the new balance. A **অফার যাচাই হচ্ছে...** card shows at the top of the Earn tab while checking. Points come only from the server.
+- **Rewarded video (Part 2):** the Earn tab has a video ad card (`১৫ সেকেন্ডের ভিডিও`). `RewardedAdActivity` shows a visible countdown and loads the server rewarded page (`/ads/rewarded.html`). Points are credited ONLY by the server callback (`/api/ads/rewarded/callback`); the timer never credits.
+- **Link locker (Part 2):** paste an https link; the app shows a clear **নিরাপদ https ✓** indicator instead of a blocking error. `LockerActivity` loads the CPAGrip locker page (id `1924404`, Aff ID `2569540`) with a visible countdown, and an option to finish a rewarded video to unlock. The server unlocks only after a CPAGrip postback or the rewarded callback.
+- **Earn tab layout (Part 3):** Link Locker section, then Video Ads, then Server Offers — link lockers and server links sit on opposite sides of the video ads.
+- **Smoll Earning tab + redeem codes (Part 4):** new bottom tab **Smoll Earning**. The server creates a device-bound, single-use redeem code (`K24-XXXX-XXXX`) automatically after a credited offer or an unlocked link; the app shows it in a dialog and lists it in the tab (copy / share). Another device gets `CODE_OTHER_DEVICE`. The app handles `https://cscodex1.freebuff.app/r/<code>` links and opens the tab with the code.
+- **Kept unchanged:** login/device binding, daily earning rules, payout rules (100 points = 1 taka, min 50 taka, 50/50 split, manual bKash), postback logic (plus a late-postback fix on the server), admin app, white + navy design.
+
+Server endpoints, env variables and the website (`GWJIHAD/adearning2.0-app-for-same-app-web`) are documented in `cloud-console-server/README.md` and the website repo's `README.md`.
