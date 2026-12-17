@@ -124,8 +124,8 @@ The same values can be given as `K24_RELEASE_STORE_FILE`, `K24_RELEASE_STORE_PAS
 ```bash
 cd k24-app
 ./gradlew assembleRelease
-# user app:  app/build/outputs/apk/release/app-release.apk   (versionCode 29955581)
-# admin app: adminapp/build/outputs/apk/release/adminapp-release.apk (versionCode 29955779)
+# user app:  app/build/outputs/apk/release/app-release.apk   (versionCode 29955582)
+# admin app: adminapp/build/outputs/apk/release/adminapp-release.apk (versionCode 29955780)
 ```
 
 Check the signer certificate before publishing:

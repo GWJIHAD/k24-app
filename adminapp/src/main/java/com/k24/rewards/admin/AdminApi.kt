@@ -1,5 +1,7 @@
 package com.k24.rewards.admin
 
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
@@ -26,17 +28,19 @@ object AdminApi {
 
     private val baseUrl: String = AppConfig.SERVER_BASE_URL.trimEnd('/')
 
-    fun me(token: String): AdminMe {
+    suspend fun me(token: String): AdminMe {
         val json = get(token, "/me")
         return AdminMe(json.str("uid"), json.str("email"))
     }
 
-    fun get(token: String, path: String): JSONObject {
-        return request("GET", "/admin/ads" + path, token, null)
+    // All calls block on HTTP sockets, so they always run on the IO dispatcher.
+    // Calling them on the main thread throws NetworkOnMainThreadException.
+    suspend fun get(token: String, path: String): JSONObject = withContext(Dispatchers.IO) {
+        request("GET", "/admin/ads" + path, token, null)
     }
 
-    fun post(token: String, path: String, body: JSONObject): JSONObject {
-        return request("POST", "/admin/ads" + path, token, body)
+    suspend fun post(token: String, path: String, body: JSONObject): JSONObject = withContext(Dispatchers.IO) {
+        request("POST", "/admin/ads" + path, token, body)
     }
 
     private fun request(method: String, path: String, token: String, body: JSONObject?): JSONObject {

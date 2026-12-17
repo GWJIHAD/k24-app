@@ -1,6 +1,6 @@
 {
-  "versionCode": 29955779,
-  "versionName": "2.261217.001",
-  "apkUrl": "https://gofile.io/d/7rcJNqoh",
-  "notes": "নাম CSCODEX ADMIN ও নতুন লোগো ফেরত এসেছে। রিলিজ কী দিয়ে সাইন করা।"
+  "versionCode": 29955780,
+  "versionName": "2.261217.002",
+  "apkUrl": "https://gofile.io/d/N9qOIIRz",
+  "notes": "রিলিজ বিল্ডে সার্ভার কল ঠিক করা হয়েছে (\"Cannot reach the server\" সমস্যা)। এখন অ্যাডমিন অ্যাক্সেস চেক ও সব ট্যাব কাজ করবে।"
 }
